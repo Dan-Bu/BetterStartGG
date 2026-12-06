@@ -1,0 +1,41 @@
+{
+  "version": "2.0.0",
+  "tasks": [
+    {
+      "label": "ng serve",
+      "type": "npm",
+      "script": "start",
+      "path": "web",
+      "isBackground": true,
+      "problemMatcher": {
+        "owner": "typescript",
+        "pattern": "$tsc",
+        "background": {
+          "activeBegins": true,
+          "beginsPattern": { "regexp": "(.*?)" },
+          "endsPattern": { "regexp": "bundle generation (complete|failed)" }
+        }
+      }
+    },
+    {
+      "label": "Build USB folder (this OS)",
+      "type": "shell",
+      "command": "node scripts/build.mjs --local",
+      "problemMatcher": [],
+      "group": "build"
+    },
+    {
+      "label": "Build USB folder (all OSes)",
+      "type": "shell",
+      "command": "node scripts/build.mjs",
+      "problemMatcher": [],
+      "group": { "kind": "build", "isDefault": true }
+    },
+    {
+      "label": "Go: generate queries",
+      "type": "shell",
+      "command": "go generate ./internal/startgg",
+      "problemMatcher": ["$go"]
+    }
+  ]
+}

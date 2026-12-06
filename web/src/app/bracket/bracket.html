@@ -1,0 +1,37 @@
+@if (!sets().length) {
+  <p class="muted">No sets yet. They appear once the bracket is seeded on start.gg.</p>
+} @else if (elimination()) {
+  @for (side of sides(); track side.name) {
+    <section class="side">
+      @if (sides().length > 1) {
+        <h3>{{ side.name }}</h3>
+      }
+      <div class="tree" [style]="cardVars" [style.width.px]="side.width" [style.height.px]="side.height">
+        <svg class="lines" [attr.width]="side.width" [attr.height]="side.height" aria-hidden="true">
+          @for (e of side.edges; track e.d) {
+            <path [attr.d]="e.d" [class.done]="e.done" />
+          }
+        </svg>
+        @for (t of side.titles; track t.x) {
+          <div class="col-title" [style.left.px]="t.x" [style.width.px]="tree.cardW">{{ t.text }}</div>
+        }
+        @for (p of side.sets; track p.set.identifier ?? p.set.id) {
+          <app-set-card class="placed" [style.left.px]="p.x" [style.top.px]="p.y" [set]="p.set" [setsById]="byId()" />
+        }
+      </div>
+    </section>
+  }
+} @else {
+  <div class="columns">
+    @for (col of rounds(); track col.key) {
+      <div class="col">
+        <div class="col-title static">{{ col.title }}</div>
+        <div class="col-sets">
+          @for (s of col.sets; track s.identifier ?? s.id) {
+            <app-set-card [set]="s" [setsById]="byId()" />
+          }
+        </div>
+      </div>
+    }
+  </div>
+}

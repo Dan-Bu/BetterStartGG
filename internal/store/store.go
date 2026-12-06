@@ -1,0 +1,234 @@
+// Package store keeps BetterStartGG's state in a single SQLite file in the
+// data folder: settings, the cached tournament structure and every set of the
+// watched bracket groups. It lets the app restart (or run offline) without
+// losing what it knew.
+package store
+
+import (
+	"context"
+	"database/sql"
+	"encoding/json"
+	"errors"
+	"fmt"
+
+	_ "modernc.org/sqlite" // pure-Go SQLite driver (no cgo → easy cross-compile)
+)
+
+// Store wraps the SQLite database.
+type Store struct {
+	db *sql.DB
+}
+
+// Open opens (or creates) the database at path and applies migrations.
+func Open(path string) (*Store, error) {
+	dsn := "file:" + path + "?_pragma=journal_mode(WAL)&_pragma=busy_timeout(5000)&_pragma=foreign_keys(1)&_pragma=synchronous(NORMAL)"
+	db, err := sql.Open("sqlite", dsn)
+	if err != nil {
+		return nil, err
+	}
+	// SQLite allows one writer; a single connection avoids SQLITE_BUSY churn.
+	db.SetMaxOpenConns(1)
+	s := &Store{db: db}
+	if err := s.migrate(context.Background()); err != nil {
+		db.Close()
+		return nil, fmt.Errorf("migrate: %w", err)
+	}
+	return s, nil
+}
+
+// Close closes the database.
+func (s *Store) Close() error { return s.db.Close() }
+
+var migrations = []string{
+	// 1: initial schema
+	`CREATE TABLE settings (
+		key   TEXT PRIMARY KEY,
+		value TEXT NOT NULL
+	);
+	CREATE TABLE sets (
+		group_id   TEXT    NOT NULL,
+		identifier TEXT    NOT NULL, -- stable across preview → real ID switch
+		id         TEXT    NOT NULL, -- current start.gg set ID (may be preview_…)
+		state      INTEGER NOT NULL,
+		updated_at INTEGER NOT NULL, -- start.gg Set.updatedAt, used as version
+		data       TEXT    NOT NULL, -- JSON of startgg.SetFields
+		PRIMARY KEY (group_id, identifier)
+	);
+	CREATE INDEX sets_id ON sets(id);`,
+	// 2: login sessions, outbox of start.gg actions, audit log
+	`CREATE TABLE sessions (
+		id_hash       TEXT PRIMARY KEY, -- sha256 of the cookie value
+		user_id       TEXT    NOT NULL,
+		gamer_tag     TEXT    NOT NULL,
+		scopes        TEXT    NOT NULL,
+		access_token  TEXT    NOT NULL,
+		refresh_token TEXT    NOT NULL,
+		expires_at    INTEGER NOT NULL,
+		is_to         INTEGER NOT NULL DEFAULT 0,
+		device        TEXT    NOT NULL DEFAULT '',
+		created_at    INTEGER NOT NULL,
+		last_seen     INTEGER NOT NULL
+	);
+	CREATE TABLE outbox (
+		id            INTEGER PRIMARY KEY AUTOINCREMENT,
+		created_at    INTEGER NOT NULL,
+		kind          TEXT    NOT NULL,
+		group_id      TEXT    NOT NULL,
+		identifier    TEXT    NOT NULL,
+		payload       TEXT    NOT NULL,
+		actor_session TEXT    NOT NULL,
+		actor_name    TEXT    NOT NULL,
+		base_state    INTEGER NOT NULL,
+		base_winner   INTEGER,
+		status        TEXT    NOT NULL,
+		attempts      INTEGER NOT NULL DEFAULT 0,
+		last_error    TEXT    NOT NULL DEFAULT '',
+		done_at       INTEGER
+	);
+	CREATE INDEX outbox_status ON outbox(status, id);
+	CREATE INDEX outbox_set ON outbox(group_id, identifier);
+	CREATE TABLE audit (
+		id     INTEGER PRIMARY KEY AUTOINCREMENT,
+		at     INTEGER NOT NULL,
+		actor  TEXT    NOT NULL,
+		device TEXT    NOT NULL,
+		action TEXT    NOT NULL,
+		detail TEXT    NOT NULL
+	);`,
+}
+
+func (s *Store) migrate(ctx context.Context) error {
+	var version int
+	if err := s.db.QueryRowContext(ctx, `PRAGMA user_version`).Scan(&version); err != nil {
+		return err
+	}
+	for i := version; i < len(migrations); i++ {
+		tx, err := s.db.BeginTx(ctx, nil)
+		if err != nil {
+			return err
+		}
+		if _, err := tx.ExecContext(ctx, migrations[i]); err != nil {
+			tx.Rollback()
+			return fmt.Errorf("migration %d: %w", i+1, err)
+		}
+		if _, err := tx.ExecContext(ctx, fmt.Sprintf(`PRAGMA user_version = %d`, i+1)); err != nil {
+			tx.Rollback()
+			return err
+		}
+		if err := tx.Commit(); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// ErrNotFound is returned when a requested row does not exist.
+var ErrNotFound = errors.New("not found")
+
+// Setting returns a setting value, or ErrNotFound.
+func (s *Store) Setting(ctx context.Context, key string) (string, error) {
+	var v string
+	err := s.db.QueryRowContext(ctx, `SELECT value FROM settings WHERE key = ?`, key).Scan(&v)
+	if errors.Is(err, sql.ErrNoRows) {
+		return "", ErrNotFound
+	}
+	return v, err
+}
+
+// SetSetting stores a setting value.
+func (s *Store) SetSetting(ctx context.Context, key, value string) error {
+	_, err := s.db.ExecContext(ctx,
+		`INSERT INTO settings(key, value) VALUES(?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value`, key, value)
+	return err
+}
+
+// JSONSetting decodes a JSON setting into v. Returns ErrNotFound if unset.
+func (s *Store) JSONSetting(ctx context.Context, key string, v any) error {
+	raw, err := s.Setting(ctx, key)
+	if err != nil {
+		return err
+	}
+	return json.Unmarshal([]byte(raw), v)
+}
+
+// SetJSONSetting stores v as JSON.
+func (s *Store) SetJSONSetting(ctx context.Context, key string, v any) error {
+	b, err := json.Marshal(v)
+	if err != nil {
+		return err
+	}
+	return s.SetSetting(ctx, key, string(b))
+}
+
+// SetRow is one stored set.
+type SetRow struct {
+	GroupID    string
+	Identifier string
+	ID         string
+	State      int
+	UpdatedAt  int64
+	Data       json.RawMessage
+}
+
+// UpsertSets stores sets of one group and returns the rows that changed.
+//
+// start.gg reads can lag behind writes by up to a minute, so a row is only
+// replaced when the incoming version (UpdatedAt) is not older than the stored
+// one, or when the set ID changed (preview → real ID). Identical data is
+// skipped so callers only broadcast real changes.
+func (s *Store) UpsertSets(ctx context.Context, rows []SetRow) ([]SetRow, error) {
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return nil, err
+	}
+	defer tx.Rollback()
+
+	var changed []SetRow
+	for _, r := range rows {
+		var oldID, oldData string
+		var oldUpdated int64
+		err := tx.QueryRowContext(ctx,
+			`SELECT id, updated_at, data FROM sets WHERE group_id = ? AND identifier = ?`,
+			r.GroupID, r.Identifier).Scan(&oldID, &oldUpdated, &oldData)
+		switch {
+		case errors.Is(err, sql.ErrNoRows):
+			// new
+		case err != nil:
+			return nil, err
+		case oldData == string(r.Data):
+			continue // unchanged
+		case r.UpdatedAt < oldUpdated && oldID == r.ID:
+			continue // stale read: we already have a newer version
+		}
+		if _, err := tx.ExecContext(ctx,
+			`INSERT INTO sets(group_id, identifier, id, state, updated_at, data) VALUES(?, ?, ?, ?, ?, ?)
+			 ON CONFLICT(group_id, identifier) DO UPDATE SET
+			   id = excluded.id, state = excluded.state, updated_at = excluded.updated_at, data = excluded.data`,
+			r.GroupID, r.Identifier, r.ID, r.State, r.UpdatedAt, string(r.Data)); err != nil {
+			return nil, err
+		}
+		changed = append(changed, r)
+	}
+	return changed, tx.Commit()
+}
+
+// GroupSets returns all stored sets of a phase group.
+func (s *Store) GroupSets(ctx context.Context, groupID string) ([]SetRow, error) {
+	rows, err := s.db.QueryContext(ctx,
+		`SELECT group_id, identifier, id, state, updated_at, data FROM sets WHERE group_id = ? ORDER BY identifier`, groupID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var out []SetRow
+	for rows.Next() {
+		var r SetRow
+		var data string
+		if err := rows.Scan(&r.GroupID, &r.Identifier, &r.ID, &r.State, &r.UpdatedAt, &data); err != nil {
+			return nil, err
+		}
+		r.Data = json.RawMessage(data)
+		out = append(out, r)
+	}
+	return out, rows.Err()
+}

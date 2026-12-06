@@ -1,0 +1,33 @@
+import { Component, computed, input } from '@angular/core';
+import { SetData } from '../core/models';
+import { SetCard } from './set-card';
+import { TREE, layoutByRound, layoutTree } from './layout';
+
+@Component({
+  selector: 'app-bracket',
+  imports: [SetCard],
+  templateUrl: './bracket.html',
+  styleUrl: './bracket.scss',
+})
+export class Bracket {
+  readonly sets = input.required<SetData[]>();
+  readonly bracketType = input<string | null>(null);
+
+  protected readonly tree = TREE;
+  /** CSS variables so set cards render at exactly the size the layout assumes. */
+  protected readonly cardVars = {
+    '--card-w': `${TREE.cardW}px`,
+    '--card-h': `${TREE.cardH}px`,
+    '--meta-h': `${TREE.metaH}px`,
+    '--row-h': `${TREE.rowH}px`,
+  };
+
+  protected readonly elimination = computed(() => {
+    const t = this.bracketType();
+    return !t || t === 'SINGLE_ELIMINATION' || t === 'DOUBLE_ELIMINATION';
+  });
+
+  protected readonly sides = computed(() => (this.elimination() ? layoutTree(this.sets()) : []));
+  protected readonly rounds = computed(() => (this.elimination() ? [] : layoutByRound(this.sets())));
+  protected readonly byId = computed(() => new Map(this.sets().map((s) => [String(s.id), s])));
+}

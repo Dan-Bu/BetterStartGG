@@ -1,0 +1,58 @@
+import { Injectable, computed, signal } from '@angular/core';
+import { ActionRequest, Me } from './models';
+
+/** Login state of this device and calls that need it. */
+@Injectable({ providedIn: 'root' })
+export class SessionService {
+  readonly me = signal<Me | null>(null);
+  readonly isTO = computed(() => !!this.me()?.isTO);
+
+  constructor() {
+    void this.refresh();
+  }
+
+  async refresh() {
+    try {
+      const res = await fetch('/api/me');
+      if (res.ok) this.me.set(await res.json());
+    } catch {
+      /* server unreachable; banner shows it */
+    }
+  }
+
+  /** start.gg login; comes back to `next` (default: the current page). */
+  login(role: 'to' | 'player', next = location.pathname + location.search) {
+    location.href = `/auth/login?role=${role}&next=${encodeURIComponent(next)}`;
+  }
+
+  async logout() {
+    await fetch('/auth/logout', { method: 'POST' });
+    await this.refresh();
+  }
+
+  /** Queues a start.gg action. Resolves to an error message, or '' on success. */
+  act(req: ActionRequest): Promise<string> {
+    return this.post('/api/actions', req);
+  }
+
+  /** Settles a conflict: keep ours (overwrite start.gg) or take start.gg's result. */
+  resolve(id: number, keep: boolean): Promise<string> {
+    return this.post(`/api/outbox/${id}/resolve`, { keep });
+  }
+
+  async post(url: string, body: unknown): Promise<string> {
+    try {
+      const res = await fetch(url, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(body),
+      });
+      if (res.ok) return '';
+      if (res.status === 401) void this.refresh();
+      const data = await res.json().catch(() => ({}));
+      return data.error ?? `Error ${res.status}`;
+    } catch {
+      return 'Cannot reach the BetterStartGG laptop.';
+    }
+  }
+}

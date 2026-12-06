@@ -1,0 +1,64 @@
+# All sets of a phase group (page by page), with the slot links
+# (prereqType/prereqId/prereqPlacement) the local bracket engine needs.
+# Pass updatedAfter for incremental polling.
+query PhaseGroupSets($id: ID!, $page: Int!, $perPage: Int!, $updatedAfter: Timestamp) {
+  phaseGroup(id: $id) {
+    id
+    state
+    sets(page: $page, perPage: $perPage, filters: { showByes: true, updatedAfter: $updatedAfter }) {
+      pageInfo {
+        total
+        totalPages
+      }
+      nodes {
+        ...SetFields
+      }
+    }
+  }
+}
+
+fragment SetFields on Set {
+  id
+  phaseGroup {
+    id
+  }
+  identifier
+  round
+  fullRoundText
+  state
+  winnerId
+  displayScore
+  startedAt
+  completedAt
+  updatedAt
+  wPlacement
+  lPlacement
+  totalGames
+  bestOf
+  station {
+    id
+    number
+  }
+  slots(includeByes: true) {
+    slotIndex
+    prereqType
+    prereqId
+    prereqPlacement
+    seed {
+      id
+      seedNum
+    }
+    entrant {
+      id
+      name
+    }
+    standing {
+      placement
+      stats {
+        score {
+          value
+        }
+      }
+    }
+  }
+}

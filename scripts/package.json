@@ -1,0 +1,11 @@
+{
+  "name": "betterstartgg-scripts",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "introspect": "node introspect.mjs"
+  },
+  "devDependencies": {
+    "graphql": "^16.0.0"
+  }
+}

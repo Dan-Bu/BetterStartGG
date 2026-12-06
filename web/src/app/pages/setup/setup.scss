@@ -1,0 +1,131 @@
+.tournaments {
+  display: grid;
+  gap: 0.5rem;
+  grid-template-columns: repeat(auto-fill, minmax(22rem, 1fr));
+}
+
+.tournament {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  text-align: left;
+  padding: 0.6rem 0.75rem;
+  background: var(--surface);
+  color: var(--text);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+
+  &:hover:not(:disabled) {
+    border-color: var(--accent);
+  }
+  &.active {
+    border-color: var(--accent);
+    background: color-mix(in srgb, var(--accent) 15%, var(--surface));
+  }
+  &.past {
+    opacity: 0.6;
+  }
+}
+
+img,
+.img-placeholder {
+  width: 48px;
+  height: 48px;
+  border-radius: 6px;
+  object-fit: cover;
+  flex: none;
+  background: var(--border);
+}
+
+.text {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  flex: 1;
+  strong {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .muted {
+    font-size: 0.85rem;
+  }
+}
+
+.role {
+  font-size: 0.75rem;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  color: var(--muted);
+}
+
+.manual {
+  margin: 1.25rem 0;
+  summary {
+    cursor: pointer;
+    color: var(--accent);
+  }
+  form {
+    display: flex;
+    gap: 0.5rem;
+    input {
+      flex: 1;
+      max-width: 36rem;
+    }
+  }
+}
+
+.events {
+  border-top: 1px solid var(--border);
+  padding-top: 0.5rem;
+}
+
+.check {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  padding: 0.3rem 0;
+  .muted {
+    font-size: 0.85rem;
+  }
+}
+
+.login {
+  margin-bottom: 1.5rem;
+  .ok {
+    color: var(--ok);
+    margin-left: 0.4rem;
+  }
+  .error {
+    margin-left: 0.4rem;
+  }
+  summary {
+    cursor: pointer;
+  }
+  code {
+    background: var(--surface);
+    padding: 0.15rem 0.4rem;
+    border-radius: 4px;
+    user-select: all;
+  }
+  .small {
+    font-size: 0.85rem;
+  }
+  button.link {
+    background: none;
+    border: 0;
+    padding: 0;
+    color: var(--accent);
+    text-decoration: underline;
+  }
+}
+
+.oauth-form {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  input {
+    flex: 1;
+    min-width: 14rem;
+  }
+}

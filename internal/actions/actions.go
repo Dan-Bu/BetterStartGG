@@ -1,0 +1,649 @@
+// Package actions turns TO and player actions (call, start, report, DQ,
+// reset) into start.gg mutations via a durable outbox.
+//
+// Every action is first written to the outbox together with its optimistic
+// local effect, so it shows on every device immediately and survives
+// restarts and internet outages. A worker sends pending actions to start.gg
+// in order. If start.gg changed the set in the meantime in a way that
+// contradicts the action (e.g. someone reported a different winner in the
+// start.gg app), the action becomes a conflict for the TO to resolve.
+package actions
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"log"
+	"strconv"
+	"time"
+
+	"github.com/Dan-Bu/BetterStartGG/internal/live"
+	"github.com/Dan-Bu/BetterStartGG/internal/startgg"
+	"github.com/Dan-Bu/BetterStartGG/internal/store"
+	"github.com/Dan-Bu/BetterStartGG/internal/syncer"
+)
+
+// Kinds of actions.
+const (
+	KindCall   = "call"
+	KindStart  = "start"
+	KindReport = "report"
+	KindReset  = "reset"
+)
+
+// Request is what a device asks for.
+type Request struct {
+	Kind       string         `json:"kind"`
+	GroupID    string         `json:"groupId"`
+	Identifier string         `json:"identifier"`
+	Report     *ReportPayload `json:"report,omitempty"`
+}
+
+// ReportPayload is the result of a set.
+type ReportPayload struct {
+	WinnerID string `json:"winnerId"` // entrant ID
+	// Games won per entrant ID (optional; e.g. {"123": 2, "456": 1}).
+	Scores map[string]int `json:"scores,omitempty"`
+	IsDQ   bool           `json:"isDQ,omitempty"`
+	// Force is set when the TO resolves a conflict with "keep ours": the
+	// result then overwrites whatever start.gg has.
+	Force bool `json:"force,omitempty"`
+}
+
+// Actor is who requested an action.
+type Actor struct {
+	Session string // session id hash, or "dev" for the developer token
+	Name    string
+	Device  string
+}
+
+// ClientFor returns a start.gg client acting with the given session's token.
+type ClientFor func(ctx context.Context, session string) (*startgg.Client, error)
+
+// ErrInvalid marks requests that make no sense for the set's current state.
+var ErrInvalid = errors.New("invalid action")
+
+// Service owns the outbox.
+type Service struct {
+	store     *store.Store
+	poller    *syncer.Poller
+	hub       *live.Hub
+	clientFor ClientFor
+	wake      chan struct{}
+}
+
+// New creates the service and hooks it into the poller.
+func New(st *store.Store, p *syncer.Poller, hub *live.Hub, clientFor ClientFor) *Service {
+	s := &Service{store: st, poller: p, hub: hub, clientFor: clientFor, wake: make(chan struct{}, 1)}
+	p.SetRemoteFilter(s.filterRemote)
+	return s
+}
+
+// Do validates a request, applies it locally and queues it for start.gg.
+func (s *Service) Do(ctx context.Context, actor Actor, req Request) (store.OutboxItem, error) {
+	row, err := s.store.GetSet(ctx, req.GroupID, req.Identifier)
+	if err != nil {
+		return store.OutboxItem{}, fmt.Errorf("%w: set %s/%s not found", ErrInvalid, req.GroupID, req.Identifier)
+	}
+	var set startgg.SetFields
+	if err := json.Unmarshal(row.Data, &set); err != nil {
+		return store.OutboxItem{}, err
+	}
+	if err := validate(&set, req); err != nil {
+		return store.OutboxItem{}, err
+	}
+	payload, _ := json.Marshal(req.Report)
+	if req.Report == nil {
+		payload = []byte("{}")
+	}
+
+	apply(&set, req)
+	data, err := json.Marshal(&set)
+	if err != nil {
+		return store.OutboxItem{}, err
+	}
+	local := row
+	local.State = deref(set.State)
+	local.Data = data
+
+	item := store.OutboxItem{
+		Kind:         req.Kind,
+		GroupID:      req.GroupID,
+		Identifier:   req.Identifier,
+		Payload:      payload,
+		ActorSession: actor.Session,
+		ActorName:    actor.Name,
+		BaseState:    row.State,
+		BaseWinner:   winnerOf(row.Data),
+	}
+	item, err = s.store.Enqueue(ctx, item, local)
+	if err != nil {
+		return item, err
+	}
+	_ = s.store.Audit(ctx, actor.Name, actor.Device, req.Kind, map[string]any{
+		"outboxId": item.ID, "groupId": req.GroupID, "set": req.Identifier, "report": req.Report,
+	})
+	s.poller.PublishSets([]store.SetRow{local})
+	s.publishOutbox(ctx)
+	s.Wake()
+	return item, nil
+}
+
+// Resolve settles a conflict: keep=true sends our action anyway (overwriting
+// start.gg), keep=false discards it and takes start.gg's version.
+func (s *Service) Resolve(ctx context.Context, actor Actor, id int64, keep bool) error {
+	it, err := s.store.OutboxByID(ctx, id)
+	if err != nil {
+		return err
+	}
+	if it.Status != store.OutboxConflict && it.Status != store.OutboxFailed {
+		return fmt.Errorf("%w: action %d is %s", ErrInvalid, id, it.Status)
+	}
+	if keep {
+		if it.Kind == KindReport {
+			var rp ReportPayload
+			_ = json.Unmarshal(it.Payload, &rp)
+			rp.Force = true
+			b, _ := json.Marshal(rp)
+			if err := s.store.SetOutboxPayload(ctx, id, b); err != nil {
+				return err
+			}
+		}
+		err = s.store.SetOutboxStatus(ctx, id, store.OutboxPending, "")
+	} else {
+		err = s.store.SetOutboxStatus(ctx, id, store.OutboxCancelled, "")
+		if err == nil {
+			// Take start.gg's version of the set again.
+			go func() {
+				c, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+				defer cancel()
+				if err := s.poller.SyncGroup(c, it.GroupID, startgg.PriorityInteractive); err != nil {
+					log.Printf("outbox: resync after discard: %v", err)
+				}
+			}()
+		}
+	}
+	if err != nil {
+		return err
+	}
+	_ = s.store.Audit(ctx, actor.Name, actor.Device, "resolve", map[string]any{"outboxId": id, "keep": keep})
+	s.publishOutbox(ctx)
+	s.Wake()
+	return nil
+}
+
+// Wake makes the worker look for pending actions now.
+func (s *Service) Wake() {
+	select {
+	case s.wake <- struct{}{}:
+	default:
+	}
+}
+
+// Run sends pending actions until ctx ends.
+func (s *Service) Run(ctx context.Context) {
+	backoff := 5 * time.Second
+	for {
+		it, err := s.store.NextPending(ctx)
+		if errors.Is(err, store.ErrNotFound) {
+			if !s.sleep(ctx, time.Minute) {
+				return
+			}
+			continue
+		}
+		if err != nil {
+			log.Printf("outbox: %v", err)
+			if !s.sleep(ctx, backoff) {
+				return
+			}
+			continue
+		}
+
+		err = s.send(ctx, it)
+		if err != nil && !s.stillPending(ctx, it.ID) {
+			// A poll saw start.gg already showing the result, or the TO
+			// resolved it meanwhile: the error no longer matters.
+			err = nil
+		}
+		switch kind := startgg.KindOf(err); {
+		case err == nil:
+			backoff = 5 * time.Second
+			s.poller.ReportResult(nil)
+		case kind == startgg.KindNetwork || kind == startgg.KindRateLimit:
+			// Offline or throttled: keep it pending, try again later.
+			_ = s.store.SetOutboxStatus(ctx, it.ID, store.OutboxPending, err.Error())
+			s.poller.ReportResult(err)
+			s.publishOutbox(ctx)
+			if !s.sleep(ctx, backoff) {
+				return
+			}
+			if backoff < time.Minute {
+				backoff *= 2
+			}
+		case kind == startgg.KindAuth:
+			// Login expired or lacks rights: wait for a new login.
+			_ = s.store.SetOutboxStatus(ctx, it.ID, store.OutboxPending, "start.gg login expired or missing rights: "+err.Error())
+			s.publishOutbox(ctx)
+			if !s.sleep(ctx, time.Minute) {
+				return
+			}
+		default:
+			// start.gg rejected it (e.g. set already completed): the TO decides.
+			log.Printf("outbox: action %d rejected: %v", it.ID, err)
+			_ = s.store.SetOutboxStatus(ctx, it.ID, store.OutboxFailed, err.Error())
+			s.publishOutbox(ctx)
+		}
+	}
+}
+
+func (s *Service) sleep(ctx context.Context, d time.Duration) bool {
+	select {
+	case <-ctx.Done():
+		return false
+	case <-s.wake:
+		return true
+	case <-time.After(d):
+		return true
+	}
+}
+
+// send performs one action on start.gg.
+func (s *Service) send(ctx context.Context, it store.OutboxItem) error {
+	row, err := s.store.GetSet(ctx, it.GroupID, it.Identifier)
+	if err != nil {
+		return err
+	}
+	setID := startgg.ID(row.ID)
+	client, err := s.clientFor(ctx, it.ActorSession)
+	if err != nil {
+		return &startgg.Error{Kind: startgg.KindAuth, Message: err.Error()}
+	}
+	ctx = startgg.WithPriority(ctx, startgg.PriorityMutation)
+
+	var report ReportPayload
+	_ = json.Unmarshal(it.Payload, &report)
+
+	// A previous attempt failed on the network: it may have been applied.
+	// Check before sending again, so nothing is reported twice.
+	if it.Attempts > 0 && !setID.IsPreview() {
+		if resp, err := startgg.SetByID(ctx, client, setID); err == nil && resp.Set != nil {
+			if satisfied(it.Kind, &report, &resp.Set.SetFields) {
+				return s.finish(ctx, it, []*startgg.SetFields{&resp.Set.SetFields})
+			}
+		} else if err != nil {
+			return err
+		}
+	}
+
+	var sets []*startgg.SetFields
+	switch it.Kind {
+	case KindCall:
+		resp, err := startgg.MarkSetCalled(ctx, client, setID)
+		if err != nil {
+			return err
+		}
+		if resp.MarkSetCalled != nil {
+			sets = append(sets, &resp.MarkSetCalled.SetFields)
+		}
+	case KindStart:
+		resp, err := startgg.MarkSetInProgress(ctx, client, setID)
+		if err != nil {
+			return err
+		}
+		if resp.MarkSetInProgress != nil {
+			sets = append(sets, &resp.MarkSetInProgress.SetFields)
+		}
+	case KindReport:
+		winner := startgg.ID(report.WinnerID)
+		dq := report.IsDQ
+		games := gameData(&report, row.Data)
+		if report.Force && row.State == startgg.SetStateCompleted {
+			resp, err := startgg.UpdateBracketSet(ctx, client, setID, &winner, &dq, games)
+			if err != nil {
+				return err
+			}
+			if resp.UpdateBracketSet != nil {
+				sets = append(sets, &resp.UpdateBracketSet.SetFields)
+			}
+		} else {
+			resp, err := startgg.ReportBracketSet(ctx, client, setID, &winner, &dq, games)
+			if err != nil {
+				return err
+			}
+			for _, x := range resp.ReportBracketSet {
+				if x != nil {
+					sets = append(sets, &x.SetFields)
+				}
+			}
+		}
+	case KindReset:
+		all := true
+		resp, err := startgg.ResetSet(ctx, client, setID, &all)
+		if err != nil {
+			return err
+		}
+		if resp.ResetSet != nil {
+			sets = append(sets, &resp.ResetSet.SetFields)
+		}
+	default:
+		return fmt.Errorf("%w: unknown kind %q", ErrInvalid, it.Kind)
+	}
+	return s.finish(ctx, it, sets)
+}
+
+// finish marks the action done and stores start.gg's answer.
+func (s *Service) finish(ctx context.Context, it store.OutboxItem, sets []*startgg.SetFields) error {
+	if row, err := s.store.GetSet(ctx, it.GroupID, it.Identifier); err == nil && startgg.ID(row.ID).IsPreview() {
+		// The first action on a group starts it on start.gg: every set gets
+		// its real ID. Fetch them so later actions use real IDs.
+		defer func() {
+			go func() {
+				c, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+				defer cancel()
+				_ = s.poller.SyncGroup(c, it.GroupID, startgg.PriorityInteractive)
+			}()
+		}()
+	}
+	if err := s.store.SetOutboxStatus(ctx, it.ID, store.OutboxDone, ""); err != nil {
+		return err
+	}
+	if err := s.poller.StoreAuthoritative(ctx, it.GroupID, sets); err != nil {
+		return err
+	}
+	s.publishOutbox(ctx)
+	return nil
+}
+
+// filterRemote runs on every poll: sets with open local actions are not
+// overwritten by start.gg's (possibly stale) version. If start.gg already
+// shows what the actions wanted, they are done; if it shows a contradicting
+// result, they become conflicts.
+func (s *Service) filterRemote(ctx context.Context, rows []store.SetRow) []store.SetRow {
+	out := rows[:0]
+	changed := false
+	for _, r := range rows {
+		open, err := s.store.OpenActionsFor(ctx, r.GroupID, r.Identifier)
+		if err != nil || len(open) == 0 {
+			out = append(out, r)
+			continue
+		}
+		var remote startgg.SetFields
+		if err := json.Unmarshal(r.Data, &remote); err != nil {
+			continue
+		}
+		allDone := true
+		for _, it := range open {
+			var rp ReportPayload
+			_ = json.Unmarshal(it.Payload, &rp)
+			switch {
+			case it.Status == store.OutboxPending && satisfied(it.Kind, &rp, &remote) && !rp.Force:
+				_ = s.store.SetOutboxStatus(ctx, it.ID, store.OutboxDone, "")
+				changed = true
+			case it.Status == store.OutboxPending && contradicts(it, &rp, &remote):
+				_ = s.store.SetOutboxStatus(ctx, it.ID, store.OutboxConflict,
+					"start.gg shows a different result for this set")
+				changed = true
+				allDone = false
+			default:
+				allDone = false
+			}
+		}
+		if allDone {
+			out = append(out, r)
+		}
+	}
+	if changed {
+		s.publishOutbox(ctx)
+	}
+	return out
+}
+
+// OutboxEvent is broadcast whenever the outbox changes.
+type OutboxEvent struct {
+	Pending   int                `json:"pending"`
+	Conflicts int                `json:"conflicts"`
+	Failed    int                `json:"failed"`
+	Items     []store.OutboxItem `json:"items"`
+}
+
+// Snapshot returns the current outbox state.
+func (s *Service) Snapshot(ctx context.Context) OutboxEvent {
+	items, err := s.store.ListOutbox(ctx, 20)
+	if err != nil {
+		log.Printf("outbox: list: %v", err)
+	}
+	ev := OutboxEvent{Items: items}
+	if ev.Items == nil {
+		ev.Items = []store.OutboxItem{}
+	}
+	for _, it := range items {
+		switch it.Status {
+		case store.OutboxPending:
+			ev.Pending++
+		case store.OutboxConflict:
+			ev.Conflicts++
+		case store.OutboxFailed:
+			ev.Failed++
+		}
+	}
+	return ev
+}
+
+func (s *Service) publishOutbox(ctx context.Context) {
+	s.hub.Publish("outbox", s.Snapshot(ctx))
+}
+
+// ---------------------------------------------------------------------------
+// Rules
+// ---------------------------------------------------------------------------
+
+func validate(set *startgg.SetFields, req Request) error {
+	state := deref(set.State)
+	entrants := entrantIDs(set)
+	switch req.Kind {
+	case KindCall:
+		if state != startgg.SetStateCreated {
+			return fmt.Errorf("%w: only waiting sets can be called", ErrInvalid)
+		}
+		if len(entrants) < 2 {
+			return fmt.Errorf("%w: both players must be known", ErrInvalid)
+		}
+	case KindStart:
+		if state != startgg.SetStateCreated && state != startgg.SetStateCalled {
+			return fmt.Errorf("%w: set already started or done", ErrInvalid)
+		}
+		if len(entrants) < 2 {
+			return fmt.Errorf("%w: both players must be known", ErrInvalid)
+		}
+	case KindReport:
+		if req.Report == nil {
+			return fmt.Errorf("%w: missing result", ErrInvalid)
+		}
+		if len(entrants) < 2 {
+			return fmt.Errorf("%w: both players must be known", ErrInvalid)
+		}
+		if !contains(entrants, req.Report.WinnerID) {
+			return fmt.Errorf("%w: winner is not in this set", ErrInvalid)
+		}
+		for id, games := range req.Report.Scores {
+			if !contains(entrants, id) || games < 0 || games > 20 {
+				return fmt.Errorf("%w: bad score", ErrInvalid)
+			}
+		}
+		if state == startgg.SetStateCompleted && !req.Report.Force {
+			return fmt.Errorf("%w: set already has a result; reset it first", ErrInvalid)
+		}
+	case KindReset:
+		if state == startgg.SetStateCreated {
+			return fmt.Errorf("%w: nothing to reset", ErrInvalid)
+		}
+	default:
+		return fmt.Errorf("%w: unknown action %q", ErrInvalid, req.Kind)
+	}
+	return nil
+}
+
+// apply changes the local copy of the set the way start.gg will.
+func apply(set *startgg.SetFields, req Request) {
+	switch req.Kind {
+	case KindCall:
+		set.State = ptr(startgg.SetStateCalled)
+	case KindStart:
+		set.State = ptr(startgg.SetStateInProgress)
+		if set.StartedAt == nil {
+			set.StartedAt = ptr(time.Now().Unix())
+		}
+	case KindReport:
+		rp := req.Report
+		set.State = ptr(startgg.SetStateCompleted)
+		w, _ := strconv.Atoi(rp.WinnerID)
+		set.WinnerId = ptr(w)
+		set.CompletedAt = ptr(time.Now().Unix())
+		if rp.IsDQ {
+			set.DisplayScore = ptr("DQ")
+		} else {
+			set.DisplayScore = nil
+		}
+		for _, sl := range set.Slots {
+			if sl == nil || sl.Entrant == nil || sl.Entrant.Id == nil {
+				continue
+			}
+			id := string(*sl.Entrant.Id)
+			score := -1 // shown as W/L
+			if rp.IsDQ {
+				if id != rp.WinnerID {
+					score = -1
+				}
+			} else if g, ok := rp.Scores[id]; ok {
+				score = g
+			}
+			if sl.Standing == nil {
+				sl.Standing = &startgg.SetFieldsSlotsSetSlotStanding{}
+			}
+			v := float64(score)
+			sl.Standing.Stats = &startgg.SetFieldsSlotsSetSlotStandingStats{
+				Score: &startgg.SetFieldsSlotsSetSlotStandingStatsScore{Value: &v},
+			}
+		}
+	case KindReset:
+		set.State = ptr(startgg.SetStateCreated)
+		set.WinnerId = nil
+		set.DisplayScore = nil
+		set.StartedAt = nil
+		set.CompletedAt = nil
+		for _, sl := range set.Slots {
+			if sl != nil {
+				sl.Standing = nil
+			}
+		}
+	}
+}
+
+// satisfied: start.gg already shows what the action wanted.
+func satisfied(kind string, rp *ReportPayload, set *startgg.SetFields) bool {
+	state := deref(set.State)
+	switch kind {
+	case KindCall:
+		return state == startgg.SetStateCalled || state == startgg.SetStateInProgress || state == startgg.SetStateCompleted
+	case KindStart:
+		return state == startgg.SetStateInProgress || state == startgg.SetStateCompleted
+	case KindReport:
+		return state == startgg.SetStateCompleted && strconv.Itoa(deref(set.WinnerId)) == rp.WinnerID
+	case KindReset:
+		return state == startgg.SetStateCreated
+	}
+	return false
+}
+
+// contradicts: start.gg shows a completed result our pending action would
+// silently overwrite or that makes it pointless.
+func contradicts(it store.OutboxItem, rp *ReportPayload, remote *startgg.SetFields) bool {
+	if rp.Force || deref(remote.State) != startgg.SetStateCompleted {
+		return false
+	}
+	switch it.Kind {
+	case KindReport:
+		return strconv.Itoa(deref(remote.WinnerId)) != rp.WinnerID
+	case KindReset:
+		// Someone (re)reported the set after we decided to reset it.
+		base := int64(-1)
+		if it.BaseWinner != nil {
+			base = *it.BaseWinner
+		}
+		return it.BaseState != startgg.SetStateCompleted || int64(deref(remote.WinnerId)) != base
+	}
+	return false
+}
+
+// gameData turns "2-1" scores into per-game results start.gg understands.
+// The order of games is unknown, so the loser's wins come first.
+func gameData(rp *ReportPayload, setData json.RawMessage) []*startgg.BracketSetGameDataInput {
+	if rp.IsDQ || len(rp.Scores) == 0 {
+		return nil
+	}
+	var set startgg.SetFields
+	if json.Unmarshal(setData, &set) != nil {
+		return nil
+	}
+	loser := ""
+	for _, id := range entrantIDs(&set) {
+		if id != rp.WinnerID {
+			loser = id
+		}
+	}
+	var games []*startgg.BracketSetGameDataInput
+	n := 1
+	add := func(id string, count int) {
+		for i := 0; i < count; i++ {
+			w := startgg.ID(id)
+			games = append(games, &startgg.BracketSetGameDataInput{WinnerId: &w, GameNum: n})
+			n++
+		}
+	}
+	add(loser, rp.Scores[loser])
+	add(rp.WinnerID, rp.Scores[rp.WinnerID])
+	return games
+}
+
+func entrantIDs(set *startgg.SetFields) []string {
+	var ids []string
+	for _, sl := range set.Slots {
+		if sl != nil && sl.Entrant != nil && sl.Entrant.Id != nil && *sl.Entrant.Id != "" {
+			ids = append(ids, string(*sl.Entrant.Id))
+		}
+	}
+	return ids
+}
+
+func winnerOf(data json.RawMessage) *int64 {
+	var s struct {
+		WinnerID *int64 `json:"winnerId"`
+	}
+	_ = json.Unmarshal(data, &s)
+	return s.WinnerID
+}
+
+func contains(list []string, s string) bool {
+	for _, x := range list {
+		if x == s {
+			return true
+		}
+	}
+	return false
+}
+
+func ptr[T any](v T) *T { return &v }
+
+func deref[T any](p *T) T {
+	var zero T
+	if p == nil {
+		return zero
+	}
+	return *p
+}
+
+func (s *Service) stillPending(ctx context.Context, id int64) bool {
+	it, err := s.store.OutboxByID(ctx, id)
+	return err == nil && it.Status == store.OutboxPending
+}

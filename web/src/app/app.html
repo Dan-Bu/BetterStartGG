@@ -1,0 +1,37 @@
+<header class="bar">
+  <a routerLink="/" class="brand">BetterStartGG</a>
+  <nav>
+    @for (e of live.events(); track e.id) {
+      <a [routerLink]="['/event', e.id]" routerLinkActive="active">{{ e.name }}</a>
+    }
+  </nav>
+  <span class="right">
+    @if (session.me(); as me) {
+      @if (me.isTO) {
+        <a routerLink="/to" routerLinkActive="active" class="to-link">
+          TO
+          @if (live.outbox(); as o) {
+            @if (o.conflicts + o.failed) {
+              <span class="pill bad" title="Conflicts or rejected actions">{{ o.conflicts + o.failed }}</span>
+            } @else if (o.pending) {
+              <span class="pill" title="Waiting to reach start.gg">{{ o.pending }}</span>
+            }
+          }
+        </a>
+      }
+      @if (me.loggedIn) {
+        <span class="me" [title]="'Logged in with start.gg' + (me.isTO ? ' (TO)' : '')">{{ me.name }}</span>
+        <button type="button" class="link" (click)="session.logout()">Log out</button>
+      } @else if (me.loginConfigured && !me.dev) {
+        <button type="button" class="link" (click)="session.login('player')">Log in</button>
+      }
+    }
+    <span class="dot" [class]="syncState()" title="Sync status"></span>
+  </span>
+</header>
+@if (banner(); as b) {
+  <div class="banner" [class]="b.kind" role="status">{{ b.text }}</div>
+}
+<main>
+  <router-outlet />
+</main>

@@ -1,0 +1,96 @@
+:host {
+  display: block;
+}
+
+.card {
+  width: var(--card-w, 13rem);
+  height: var(--card-h, auto);
+  display: grid;
+  grid-template-rows: var(--meta-h, auto) var(--row-h, auto) var(--row-h, auto);
+  box-sizing: border-box;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  overflow: hidden;
+  font-size: 0.875rem;
+}
+
+.meta {
+  display: flex;
+  gap: 0.5rem;
+  align-items: center;
+  padding: 0 0.5rem;
+  font-size: 0.75em;
+  line-height: 1;
+  color: var(--muted);
+  background: rgba(255, 255, 255, 0.03);
+}
+
+.ident {
+  font-weight: 700;
+}
+
+.badge {
+  margin-left: auto;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+
+.row {
+  display: grid;
+  grid-template-columns: 1.75em 1fr auto;
+  align-items: center;
+  gap: 0.25rem;
+  padding: 0 0.5rem;
+  border-top: 1px solid var(--border);
+  min-height: 0;
+}
+
+.seed {
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+}
+
+.name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.score {
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  min-width: 1.25em;
+  text-align: right;
+}
+
+.winner .name,
+.winner .score {
+  font-weight: 700;
+  color: var(--text);
+}
+
+.loser {
+  color: var(--muted);
+}
+
+.called {
+  border-color: var(--warn);
+  .badge {
+    color: var(--warn);
+  }
+}
+
+.live {
+  border-color: var(--ok);
+  box-shadow: 0 0 0 1px var(--ok);
+  .badge {
+    color: var(--ok);
+  }
+}
+
+.done {
+  opacity: 0.85;
+}

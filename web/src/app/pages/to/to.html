@@ -1,0 +1,177 @@
+@if (session.me(); as me) {
+  @if (!me.isTO) {
+    <section class="gate">
+      <h1>TO dashboard</h1>
+      @if (me.loggedIn) {
+        <p>You are logged in as <strong>{{ me.name }}</strong>, who is not an admin of this tournament on start.gg.</p>
+        <button type="button" (click)="session.logout()">Log out</button>
+      } @else if (!me.loginConfigured) {
+        <p>start.gg login is not set up yet.</p>
+        @if (me.isLocal) {
+          <a class="button" routerLink="/setup">Set up login</a>
+        } @else {
+          <p class="muted">Set it up on the laptop running BetterStartGG first.</p>
+        }
+      } @else {
+        <p>Log in with the start.gg account that owns or admins this tournament.</p>
+        <button type="button" (click)="session.login('to', '/to')">Log in with start.gg</button>
+      }
+    </section>
+  } @else {
+    <div class="layout">
+      <section class="board">
+        <div class="toolbar">
+          <input
+            #search
+            type="search"
+            placeholder="Find player or set (press /)"
+            [ngModel]="query()"
+            (ngModelChange)="query.set($event)"
+            aria-label="Find player or set"
+          />
+          @if (live.events().length > 1) {
+            <select [ngModel]="eventFilter()" (ngModelChange)="eventFilter.set($event)" aria-label="Event">
+              <option value="">All events</option>
+              @for (e of live.events(); track e.id) {
+                <option [value]="e.id">{{ e.name }}</option>
+              }
+            </select>
+          }
+        </div>
+        @if (error()) {
+          <p class="error" role="alert">{{ error() }} <button type="button" class="link" (click)="error.set('')">dismiss</button></p>
+        }
+        @if (!live.events().length) {
+          <p class="muted">No events selected. <a routerLink="/setup">Tournament setup</a></p>
+        }
+
+        <div class="columns">
+          @for (col of columns(); track col.id) {
+            <div class="col" [class]="col.id">
+              <h2>{{ col.title }} <span class="count">{{ col.rows.length }}</span></h2>
+              @if (col.note) {
+                <p class="note muted">{{ col.note }}</p>
+              }
+              @for (r of col.rows; track r.key) {
+                <article class="set" [class.syncing]="r.open?.status === 'pending'" [class.conflict]="r.open && r.open.status !== 'pending'">
+                  <header>
+                    <span class="round">{{ r.set.fullRoundText }}</span>
+                    <span class="ident">{{ r.set.identifier }}</span>
+                    @if (showGroup()) {
+                      <span class="grp muted">{{ live.events().length > 1 ? r.group.eventName + ' · ' : '' }}{{ r.group.label }}</span>
+                    }
+                    @if (r.open) {
+                      <span class="sync" [title]="r.open.lastError ?? 'Waiting to reach start.gg'">
+                        {{ r.open.status === 'pending' ? '⟳' : '⚠' }}
+                      </span>
+                    }
+                  </header>
+                  @for (sl of r.set.slots ?? []; track $index) {
+                    <div class="p" [class.win]="isWinner(r.set, $index)">
+                      <span>{{ sl.entrant?.name ?? '—' }}</span>
+                      <span class="sc">{{ score(r.set, $index) }}</span>
+                    </div>
+                  }
+                  @if (reporting() === r.key) {
+                    <app-report-form [set]="r.set" (report)="act(r, 'report', $event)" (cancel)="reporting.set(null)" />
+                  } @else {
+                    <footer>
+                      @switch (col.id) {
+                        @case ('ready') {
+                          <button type="button" [disabled]="busy() === r.key" (click)="act(r, 'call')">Call</button>
+                          <button type="button" class="alt" [disabled]="busy() === r.key" (click)="act(r, 'start')">Start</button>
+                          <button type="button" class="alt" (click)="reporting.set(r.key)">Report</button>
+                        }
+                        @case ('called') {
+                          <span class="since muted">{{ since(r.set.updatedAt) }}</span>
+                          <button type="button" class="alt" [disabled]="busy() === r.key" (click)="act(r, 'start')">Start</button>
+                          <button type="button" (click)="reporting.set(r.key)">Report</button>
+                        }
+                        @case ('playing') {
+                          <span class="since muted">{{ since(r.set.startedAt) }}</span>
+                          <button type="button" (click)="reporting.set(r.key)">Report</button>
+                        }
+                        @case ('done') {
+                          <button type="button" class="ghost" [disabled]="busy() === r.key" (click)="act(r, 'reset')">Reset</button>
+                        }
+                      }
+                    </footer>
+                  }
+                </article>
+              }
+            </div>
+          }
+        </div>
+      </section>
+
+      <aside class="side">
+        <div class="tabs" role="tablist">
+          <button type="button" role="tab" [class.on]="tab() === 'outbox'" (click)="tab.set('outbox')">
+            start.gg sync
+            @if (live.outbox(); as o) {
+              @if (o.conflicts + o.failed) {
+                <span class="pill bad">{{ o.conflicts + o.failed }}</span>
+              }
+              @if (o.pending) {
+                <span class="pill">{{ o.pending }}</span>
+              }
+            }
+          </button>
+          <button type="button" role="tab" [class.on]="tab() === 'audit'" (click)="showAudit()">Log</button>
+        </div>
+
+        @if (tab() === 'outbox') {
+          @if (live.status(); as st) {
+            <p class="muted small">
+              {{ st.online ? 'Online' : 'Offline' }} · {{ st.requestsUsed }}/80 requests per minute
+              @if (st.requestsQueued) { · {{ st.requestsQueued }} queued }
+            </p>
+          }
+          @for (it of outboxItems(); track it.id) {
+            <div class="ob" [class]="it.status">
+              <div class="what">
+                <strong>{{ kindLabel(it) }}</strong>
+                <span class="muted">{{ describe(it.groupId, it.identifier) }}</span>
+              </div>
+              <div class="meta muted small">
+                {{ it.createdAt * 1000 | date: 'HH:mm:ss' }} · {{ it.actorName }} ·
+                @switch (it.status) {
+                  @case ('pending') { waiting for start.gg{{ it.attempts ? ' (' + it.attempts + ' tries)' : '' }} }
+                  @case ('done') { on start.gg ✓ }
+                  @case ('cancelled') { discarded }
+                  @case ('conflict') { conflict }
+                  @case ('failed') { rejected }
+                }
+              </div>
+              @if (it.lastError && it.status !== 'done') {
+                <div class="err small">{{ it.lastError }}</div>
+              }
+              @if (it.status === 'conflict' || it.status === 'failed') {
+                <div class="resolve">
+                  <button type="button" (click)="resolve(it, true)">{{ it.status === 'conflict' ? 'Keep ours' : 'Retry' }}</button>
+                  <button type="button" class="ghost" (click)="resolve(it, false)">
+                    {{ it.status === 'conflict' ? "Use start.gg's" : 'Discard' }}
+                  </button>
+                </div>
+              }
+            </div>
+          } @empty {
+            <p class="muted">Nothing sent yet. Actions appear here until start.gg has them.</p>
+          }
+        } @else {
+          @for (a of audit() ?? []; track a.id) {
+            <div class="audit small">
+              <span class="muted">{{ a.at * 1000 | date: 'HH:mm:ss' }}</span>
+              <strong>{{ a.actor }}</strong> {{ a.action }}
+              @if (a.detail?.['set']) {
+                <span class="muted">set {{ a.detail?.['set'] }}</span>
+              }
+            </div>
+          } @empty {
+            <p class="muted">No entries yet.</p>
+          }
+        }
+      </aside>
+    </div>
+  }
+}

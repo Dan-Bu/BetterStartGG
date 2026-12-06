@@ -1,0 +1,145 @@
+package store
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"path/filepath"
+	"testing"
+)
+
+func openTest(t *testing.T) *Store {
+	t.Helper()
+	s, err := Open(filepath.Join(t.TempDir(), "test.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { s.Close() })
+	return s
+}
+
+func TestSettings(t *testing.T) {
+	s := openTest(t)
+	ctx := context.Background()
+	if _, err := s.Setting(ctx, "x"); !errors.Is(err, ErrNotFound) {
+		t.Fatalf("want ErrNotFound, got %v", err)
+	}
+	type cfg struct{ A []string }
+	if err := s.SetJSONSetting(ctx, "x", cfg{A: []string{"1", "2"}}); err != nil {
+		t.Fatal(err)
+	}
+	var got cfg
+	if err := s.JSONSetting(ctx, "x", &got); err != nil || len(got.A) != 2 {
+		t.Fatalf("got %+v err %v", got, err)
+	}
+}
+
+func row(id string, updated int64, state int) SetRow {
+	data, _ := json.Marshal(map[string]any{"id": id, "state": state, "updatedAt": updated})
+	return SetRow{GroupID: "g1", Identifier: "A", ID: id, State: state, UpdatedAt: updated, Data: data}
+}
+
+func TestUpsertSetsVersioning(t *testing.T) {
+	s := openTest(t)
+	ctx := context.Background()
+
+	ch, err := s.UpsertSets(ctx, []SetRow{row("preview_1_1_0", 0, 1)})
+	if err != nil || len(ch) != 1 {
+		t.Fatalf("insert: %v %v", ch, err)
+	}
+	// Same data again → no change.
+	if ch, _ := s.UpsertSets(ctx, []SetRow{row("preview_1_1_0", 0, 1)}); len(ch) != 0 {
+		t.Fatalf("unchanged reported as change: %v", ch)
+	}
+	// Preview → real ID: replaces even though updatedAt is "older" than nothing.
+	if ch, _ := s.UpsertSets(ctx, []SetRow{row("100", 50, 6)}); len(ch) != 1 {
+		t.Fatal("real ID not stored")
+	}
+	// Newer version replaces.
+	if ch, _ := s.UpsertSets(ctx, []SetRow{row("100", 60, 3)}); len(ch) != 1 {
+		t.Fatal("newer version not stored")
+	}
+	// Stale read (older updatedAt, same ID) is ignored.
+	if ch, _ := s.UpsertSets(ctx, []SetRow{row("100", 55, 2)}); len(ch) != 0 {
+		t.Fatal("stale version overwrote newer one")
+	}
+	rows, err := s.GroupSets(ctx, "g1")
+	if err != nil || len(rows) != 1 || rows[0].State != 3 || rows[0].ID != "100" {
+		t.Fatalf("final rows %+v err %v", rows, err)
+	}
+}
+
+func TestReopenKeepsData(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "re.db")
+	s, err := Open(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	_ = s.SetSetting(context.Background(), "k", "v")
+	s.Close()
+	s, err = Open(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer s.Close()
+	if v, _ := s.Setting(context.Background(), "k"); v != "v" {
+		t.Fatalf("got %q", v)
+	}
+}
+
+func TestOutboxLifecycle(t *testing.T) {
+	s := openTest(t)
+	ctx := context.Background()
+	if _, err := s.UpsertSets(ctx, []SetRow{row("100", 10, 1)}); err != nil {
+		t.Fatal(err)
+	}
+	local := row("100", 20, 6)
+	it, err := s.Enqueue(ctx, OutboxItem{Kind: "call", GroupID: "g1", Identifier: "A", Payload: json.RawMessage(`{}`),
+		ActorSession: "dev", ActorName: "TO", BaseState: 1}, local)
+	if err != nil || it.ID == 0 || it.Status != OutboxPending {
+		t.Fatalf("enqueue: %+v %v", it, err)
+	}
+	// Optimistic local state was written with the action.
+	if got, _ := s.GetSet(ctx, "g1", "A"); got.State != 6 {
+		t.Fatalf("local state %d, want 6", got.State)
+	}
+	next, err := s.NextPending(ctx)
+	if err != nil || next.ID != it.ID {
+		t.Fatalf("next: %+v %v", next, err)
+	}
+	open, _ := s.OpenActionsFor(ctx, "g1", "A")
+	if len(open) != 1 {
+		t.Fatalf("open actions %d", len(open))
+	}
+	if err := s.SetOutboxStatus(ctx, it.ID, OutboxDone, ""); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.NextPending(ctx); !errors.Is(err, ErrNotFound) {
+		t.Fatalf("still pending: %v", err)
+	}
+	list, err := s.ListOutbox(ctx, 10)
+	if err != nil || len(list) != 1 || list[0].Status != OutboxDone || list[0].DoneAt == nil {
+		t.Fatalf("list %+v %v", list, err)
+	}
+}
+
+func TestSessions(t *testing.T) {
+	s := openTest(t)
+	ctx := context.Background()
+	if err := s.CreateSession(ctx, Session{IDHash: "h1", UserID: "1", GamerTag: "A", AccessToken: "t", RefreshToken: "r", ExpiresAt: 99}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.LatestTOSession(ctx); !errors.Is(err, ErrNotFound) {
+		t.Fatal("no TO yet expected")
+	}
+	_ = s.SetSessionTO(ctx, "h1", true)
+	_ = s.UpdateSessionTokens(ctx, "h1", "t2", "r2", 199)
+	se, err := s.LatestTOSession(ctx)
+	if err != nil || se.AccessToken != "t2" || !se.IsTO || se.ExpiresAt != 199 {
+		t.Fatalf("got %+v %v", se, err)
+	}
+	_ = s.DeleteSession(ctx, "h1")
+	if _, err := s.SessionByHash(ctx, "h1"); !errors.Is(err, ErrNotFound) {
+		t.Fatal("not deleted")
+	}
+}

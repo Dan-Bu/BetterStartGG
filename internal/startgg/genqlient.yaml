@@ -1,0 +1,16 @@
+# genqlient config: generates typed Go functions from queries/*.graphql.
+# Regenerate with: go generate ./internal/startgg
+schema: ../../schema/schema.graphql
+operations:
+  - queries/*.graphql
+generated: generated.go
+package: startgg
+use_struct_references: true
+optional: pointer
+bindings:
+  Timestamp:
+    type: int64
+  JSON:
+    type: encoding/json.RawMessage
+  ID:
+    type: github.com/Dan-Bu/BetterStartGG/internal/startgg.ID

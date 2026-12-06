@@ -1,0 +1,59 @@
+# Tournament structure: events → phases → phase groups. Used on setup and to
+# decide which phase groups the poller watches.
+query TournamentOverview($slug: String!) {
+  tournament(slug: $slug) {
+    id
+    slug
+    name
+    state
+    startAt
+    endAt
+    timezone
+    owner {
+      id
+    }
+    events {
+      id
+      slug
+      name
+      state
+      numEntrants
+      startAt
+      videogame {
+        id
+        displayName
+      }
+      phases {
+        id
+        name
+        state
+        bracketType
+        phaseOrder
+        groupCount
+        phaseGroups(query: { page: 1, perPage: 100 }) {
+          nodes {
+            id
+            displayIdentifier
+            state
+            bracketType
+            startAt
+          }
+        }
+      }
+    }
+  }
+}
+
+# Owner and admins of a tournament. start.gg only reveals admins to admins,
+# so a non-admin token gets null/empty here: that is the TO check.
+query TournamentAdmins($slug: String!) {
+  tournament(slug: $slug) {
+    id
+    owner {
+      id
+    }
+    admins {
+      id
+    }
+  }
+}

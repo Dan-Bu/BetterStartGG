@@ -1,0 +1,42 @@
+# Seeds of a phase in seed order (seeding list view).
+query PhaseSeeds($phaseId: ID!, $page: Int!, $perPage: Int!) {
+  phase(id: $phaseId) {
+    id
+    state
+    seeds(query: { page: $page, perPage: $perPage }) {
+      pageInfo {
+        total
+        totalPages
+      }
+      nodes {
+        id
+        seedNum
+        groupSeedNum
+        isBye
+        phaseGroup {
+          id
+        }
+        entrant {
+          id
+          name
+        }
+      }
+    }
+  }
+}
+
+# Swap two seeds (drag an entrant onto another first-round slot in the bracket).
+mutation SwapSeeds($phaseId: ID!, $seed1Id: ID!, $seed2Id: ID!) {
+  swapSeeds(phaseId: $phaseId, seed1Id: $seed1Id, seed2Id: $seed2Id) {
+    id
+    seedNum
+  }
+}
+
+# Apply a full seed order (seeding list view). strictMode makes start.gg reject
+# a mapping that does not cover every entrant of the phase.
+mutation UpdatePhaseSeeding($phaseId: ID!, $seedMapping: [UpdatePhaseSeedInfo]!, $strict: Boolean) {
+  updatePhaseSeeding(phaseId: $phaseId, seedMapping: $seedMapping, options: { strictMode: $strict }) {
+    id
+  }
+}

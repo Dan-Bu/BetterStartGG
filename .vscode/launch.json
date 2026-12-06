@@ -1,0 +1,49 @@
+{
+  // F5 runs the configuration selected in the Run and Debug view.
+  // "Full stack" is first so it is the default.
+  "version": "0.2.0",
+  "configurations": [
+    {
+      // Go server with breakpoints. Uses ./.env (STARTGG_TOKEN) and ./data.
+      // Serves the UI embedded at the last `node scripts/build.mjs`;
+      // for live UI changes use "Full stack" (Angular dev server on :4200).
+      "name": "Server (Go)",
+      "type": "go",
+      "request": "launch",
+      "mode": "debug",
+      "program": "${workspaceFolder}/cmd/betterstartgg",
+      "cwd": "${workspaceFolder}",
+      "args": ["-port", "8420", "-no-browser", "-data", "${workspaceFolder}/data"],
+      "env": { "BSG_NO_PAUSE": "1" },
+      "console": "integratedTerminal"
+    },
+    {
+      // Angular UI in Edge with breakpoints in TypeScript. Starts `ng serve`
+      // (proxies /api to the Go server on :8420).
+      "name": "UI (Angular in Edge)",
+      "type": "msedge",
+      "request": "launch",
+      "url": "http://localhost:4200",
+      "webRoot": "${workspaceFolder}/web",
+      "preLaunchTask": "ng serve",
+      "userDataDir": "${workspaceFolder}/web/.angular/edge-debug-profile"
+    },
+    {
+      // Go tests of the package of the file currently open.
+      "name": "Go tests (current package)",
+      "type": "go",
+      "request": "launch",
+      "mode": "test",
+      "program": "${fileDirname}",
+      "cwd": "${fileDirname}"
+    }
+  ],
+  "compounds": [
+    {
+      "name": "Full stack (Go server + Angular UI)",
+      "configurations": ["Server (Go)", "UI (Angular in Edge)"],
+      "stopAll": true,
+      "presentation": { "order": 0 }
+    }
+  ]
+}

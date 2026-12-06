@@ -1,0 +1,47 @@
+# Report a set result (or DQ). Returns every set changed by the report,
+# including the dependent sets the winner/loser moved into.
+mutation ReportBracketSet($setId: ID!, $winnerId: ID, $isDQ: Boolean, $gameData: [BracketSetGameDataInput]) {
+  reportBracketSet(setId: $setId, winnerId: $winnerId, isDQ: $isDQ, gameData: $gameData) {
+    ...SetFields
+  }
+}
+
+mutation ResetSet($setId: ID!, $resetDependentSets: Boolean) {
+  resetSet(setId: $setId, resetDependentSets: $resetDependentSets) {
+    ...SetFields
+  }
+}
+
+mutation MarkSetCalled($setId: ID!) {
+  markSetCalled(setId: $setId) {
+    ...SetFields
+  }
+}
+
+mutation MarkSetInProgress($setId: ID!) {
+  markSetInProgress(setId: $setId) {
+    ...SetFields
+  }
+}
+
+mutation AssignStation($setId: ID!, $stationId: ID!) {
+  assignStation(setId: $setId, stationId: $stationId) {
+    ...SetFields
+  }
+}
+
+# Change the result of an already completed set (conflict resolution
+# "keep ours" when someone else reported a different winner).
+mutation UpdateBracketSet($setId: ID!, $winnerId: ID, $isDQ: Boolean, $gameData: [BracketSetGameDataInput]) {
+  updateBracketSet(setId: $setId, winnerId: $winnerId, isDQ: $isDQ, gameData: $gameData) {
+    ...SetFields
+  }
+}
+
+# One set, to check whether an action whose response got lost (network
+# error) was applied before sending it again.
+query SetByID($id: ID!) {
+  set(id: $id) {
+    ...SetFields
+  }
+}

@@ -1,0 +1,78 @@
+:host {
+  display: block;
+  overflow-x: auto;
+  padding-bottom: 1rem;
+}
+
+.side + .side {
+  margin-top: 1.75rem;
+}
+
+h3 {
+  margin: 0 0 0.5rem;
+  font-size: 0.9rem;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: var(--muted);
+}
+
+.tree {
+  position: relative;
+}
+
+.lines {
+  position: absolute;
+  inset: 0;
+  overflow: visible;
+  pointer-events: none;
+
+  path {
+    fill: none;
+    stroke: var(--border);
+    stroke-width: 2;
+    stroke-linejoin: round;
+    stroke-linecap: round;
+  }
+
+  path.done {
+    stroke: var(--muted);
+  }
+}
+
+.placed {
+  position: absolute;
+}
+
+.col-title {
+  position: absolute;
+  top: 0;
+  font-size: 0.75rem;
+  color: var(--muted);
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+
+  &.static {
+    position: static;
+    padding-bottom: 0.5rem;
+  }
+}
+
+// Round robin and other non-tree formats: plain columns.
+.columns {
+  display: flex;
+  gap: 1.5rem;
+  min-width: max-content;
+}
+
+.col-sets {
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+}
+
+.muted {
+  color: var(--muted);
+}

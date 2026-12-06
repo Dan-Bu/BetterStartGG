@@ -1,0 +1,43 @@
+# The logged-in user (TO or player) behind a token.
+query CurrentUser {
+  currentUser {
+    id
+    slug
+    player {
+      id
+      gamerTag
+      prefix
+    }
+  }
+}
+
+# Tournaments the logged-in user owns or administers (setup page picker).
+# tournamentView "admin" is undocumented but verified: it returns exactly the
+# tournaments where the user is owner or admin. Unpublished tournaments may
+# be missing, so the setup page keeps a paste-a-link fallback.
+query MyAdminTournaments($page: Int!, $perPage: Int!) {
+  currentUser {
+    id
+    tournaments(query: { page: $page, perPage: $perPage, filter: { tournamentView: "admin" } }) {
+      pageInfo {
+        total
+        totalPages
+      }
+      nodes {
+        id
+        slug
+        name
+        startAt
+        endAt
+        city
+        numAttendees
+        owner {
+          id
+        }
+        images(type: "profile") {
+          url
+        }
+      }
+    }
+  }
+}

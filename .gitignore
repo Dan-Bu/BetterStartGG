@@ -1,0 +1,26 @@
+# Secrets
+.env
+.env.*
+!.env.example
+
+# Runtime data (tokens, SQLite db) created next to the binary
+data/
+
+# Build output
+/dist/
+web/dist/
+internal/webdist/dist/*
+!internal/webdist/dist/.gitkeep
+
+# Go
+*.exe
+*.test
+*.out
+
+# Node / Angular
+node_modules/
+web/.angular/
+
+# OS / editor
+.DS_Store
+Thumbs.db
