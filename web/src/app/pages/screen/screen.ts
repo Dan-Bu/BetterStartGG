@@ -1,6 +1,7 @@
 import { Component, DestroyRef, ElementRef, computed, effect, inject, signal, viewChild } from '@angular/core';
 import { LiveService } from '../../core/live.service';
-import { SetData, SetState } from '../../core/models';
+import { InfoService } from '../../core/info.service';
+import { LadderMatch, SetData, SetState } from '../../core/models';
 import { Bracket } from '../../bracket/bracket';
 import { SetCard } from '../../bracket/set-card';
 
@@ -20,7 +21,7 @@ const SLIDE_SECONDS = 20;
   imports: [Bracket, SetCard],
   host: { '(document:keydown)': 'onKey($event)' },
   template: `
-    <div class="screen">
+    <div class="screen" [class.with-ladder]="showLadder()">
       <section class="main">
         @if (slide(); as s) {
           <header>
@@ -48,7 +49,45 @@ const SLIDE_SECONDS = 20;
         } @empty {
           <p class="muted">No sets called.</p>
         }
+        @if (reportUrl(); as u) {
+          <div class="qr">
+            <img [src]="'/api/qr?text=' + encode(u)" width="132" height="132" alt="" />
+            <span>Report your result on your phone<br /><code>{{ u }}</code></span>
+          </div>
+        }
       </aside>
+      @if (showLadder()) {
+        <aside class="ladder">
+          <h2>Ladder</h2>
+          @for (m of ladderMatches(); track m.id) {
+            <div class="lm" [class.found]="m.state === 'accept'">
+              <div class="names">
+                <span>{{ m.players[0].tag }}</span>
+                <span class="muted">vs</span>
+                <span>{{ m.players[1].tag }}</span>
+              </div>
+              <div class="muted small">{{ ladderName(m.ladderId) }} · {{ matchState(m) }}</div>
+            </div>
+          } @empty {
+            <p class="muted">No ladder matches right now.</p>
+          }
+          @for (l of openLadders(); track l.id) {
+            <div class="lq">
+              <strong>{{ l.name }}</strong>
+              <span class="muted">{{ l.queue.length }} in queue</span>
+              @for (s of l.standings.slice(0, 5); track s.userId) {
+                <div class="top"><span>{{ s.place }}. {{ s.tag }}</span><span class="muted">{{ s.rating }}</span></div>
+              }
+            </div>
+          }
+          @if (ladderUrl(); as u) {
+            <div class="qr">
+              <img [src]="'/api/qr?text=' + encode(u)" width="132" height="132" alt="" />
+              <span>Play the ladder<br /><code>{{ u }}</code></span>
+            </div>
+          }
+        </aside>
+      }
     </div>
     <button class="fs" (click)="fullscreen()" title="Fullscreen (F)">⛶</button>
   `,
@@ -56,6 +95,37 @@ const SLIDE_SECONDS = 20;
 })
 export class Screen {
   private readonly live = inject(LiveService);
+  private readonly info = inject(InfoService);
+  protected readonly encode = encodeURIComponent;
+  /** Address for phones: the internet one while the tunnel runs, else the first LAN address. */
+  private readonly baseUrl = computed(() => {
+    const t = this.live.tunnel();
+    if (t?.state === 'running' && t.url) return t.url;
+    return this.info.info.value()?.lanUrls?.[0] ?? null;
+  });
+  /** Where players report. */
+  protected readonly reportUrl = computed(() => {
+    const u = this.baseUrl();
+    return u ? u + '/report' : null;
+  });
+  protected readonly ladderUrl = computed(() => {
+    const u = this.baseUrl();
+    return u ? u + '/ladder' : null;
+  });
+  protected readonly openLadders = computed(() => (this.live.ladder()?.ladders ?? []).filter((l) => l.open));
+  /** Ladder matches being played, newest offers first. */
+  protected readonly ladderMatches = computed(() =>
+    (this.live.ladder()?.matches ?? []).filter((m) => m.state !== 'disputed').sort((a, b) => b.id - a.id),
+  );
+  protected readonly showLadder = computed(() => this.openLadders().length > 0 || this.ladderMatches().length > 0);
+
+  protected ladderName(id: number) {
+    return this.live.ladder()?.ladders.find((l) => l.id === id)?.name ?? 'Ladder';
+  }
+
+  protected matchState(m: LadderMatch) {
+    return m.state === 'accept' ? 'match found' : m.state === 'playing' ? `playing · Bo${m.bestOf}` : 'reporting';
+  }
   protected readonly index = signal(0);
   /** Scales the bracket to fill the projector (shrinks big ones, enlarges small ones up to 1.6×). */
   protected readonly scale = signal(1);

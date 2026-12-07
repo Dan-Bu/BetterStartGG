@@ -1,0 +1,1165 @@
+[
+ {
+  "id": "81597686",
+  "identifier": "A",
+  "round": 1,
+  "fullRoundText": "Winners Quarter-Final",
+  "state": 3,
+  "winnerId": 18257184,
+  "displayScore": "EpsilonToast 1 - INT | Marblelous 2",
+  "startedAt": null,
+  "completedAt": 1730144925,
+  "updatedAt": 1730144925,
+  "wPlacement": 4,
+  "lPlacement": 5,
+  "totalGames": 5,
+  "bestOf": 3,
+  "station": null,
+  "slots": [
+   {
+    "slotIndex": 0,
+    "prereqType": "seed",
+    "prereqId": "32026032",
+    "prereqPlacement": null,
+    "seed": {
+     "id": "32026032",
+     "seedNum": 4
+    },
+    "entrant": {
+     "id": "18257596",
+     "name": "Player 1"
+    },
+    "standing": {
+     "placement": 2,
+     "stats": {
+      "score": {
+       "value": 1
+      }
+     }
+    }
+   },
+   {
+    "slotIndex": 1,
+    "prereqType": "seed",
+    "prereqId": "32026034",
+    "prereqPlacement": null,
+    "seed": {
+     "id": "32026034",
+     "seedNum": 5
+    },
+    "entrant": {
+     "id": "18257184",
+     "name": "Player 2"
+    },
+    "standing": {
+     "placement": 1,
+     "stats": {
+      "score": {
+       "value": 2
+      }
+     }
+    }
+   }
+  ]
+ },
+ {
+  "id": "81597689",
+  "identifier": "B",
+  "round": 2,
+  "fullRoundText": "Winners Semi-Final",
+  "state": 3,
+  "winnerId": 18257184,
+  "displayScore": "McRib^^ 0 - INT | Marblelous 2",
+  "startedAt": null,
+  "completedAt": 1730145408,
+  "updatedAt": 1730145409,
+  "wPlacement": 3,
+  "lPlacement": 4,
+  "totalGames": 5,
+  "bestOf": 3,
+  "station": null,
+  "slots": [
+   {
+    "slotIndex": 0,
+    "prereqType": "set",
+    "prereqId": "81597685",
+    "prereqPlacement": 1,
+    "seed": {
+     "id": "32026028",
+     "seedNum": 1
+    },
+    "entrant": {
+     "id": "18258703",
+     "name": "Player 3"
+    },
+    "standing": {
+     "placement": 2,
+     "stats": {
+      "score": {
+       "value": 0
+      }
+     }
+    }
+   },
+   {
+    "slotIndex": 1,
+    "prereqType": "set",
+    "prereqId": "81597686",
+    "prereqPlacement": 1,
+    "seed": {
+     "id": "32026034",
+     "seedNum": 5
+    },
+    "entrant": {
+     "id": "18257184",
+     "name": "Player 2"
+    },
+    "standing": {
+     "placement": 1,
+     "stats": {
+      "score": {
+       "value": 2
+      }
+     }
+    }
+   }
+  ]
+ },
+ {
+  "id": "81597690",
+  "identifier": "C",
+  "round": 2,
+  "fullRoundText": "Winners Semi-Final",
+  "state": 3,
+  "winnerId": 18243148,
+  "displayScore": "KIT SC | QuaxLink 2 - KIT SC | Deixon 1",
+  "startedAt": null,
+  "completedAt": 1730145234,
+  "updatedAt": 1730145235,
+  "wPlacement": 3,
+  "lPlacement": 5,
+  "totalGames": 5,
+  "bestOf": 3,
+  "station": null,
+  "slots": [
+   {
+    "slotIndex": 0,
+    "prereqType": "set",
+    "prereqId": "81597687",
+    "prereqPlacement": 1,
+    "seed": {
+     "id": "32026030",
+     "seedNum": 2
+    },
+    "entrant": {
+     "id": "18243148",
+     "name": "Player 4"
+    },
+    "standing": {
+     "placement": 1,
+     "stats": {
+      "score": {
+       "value": 2
+      }
+     }
+    }
+   },
+   {
+    "slotIndex": 1,
+    "prereqType": "set",
+    "prereqId": "81597688",
+    "prereqPlacement": 1,
+    "seed": {
+     "id": "32026031",
+     "seedNum": 3
+    },
+    "entrant": {
+     "id": "18241179",
+     "name": "Player 5"
+    },
+    "standing": {
+     "placement": 2,
+     "stats": {
+      "score": {
+       "value": 1
+      }
+     }
+    }
+   }
+  ]
+ },
+ {
+  "id": "81597691",
+  "identifier": "D",
+  "round": 3,
+  "fullRoundText": "Winners Final",
+  "state": 3,
+  "winnerId": 18257184,
+  "displayScore": "INT | Marblelous 2 - KIT SC | QuaxLink 0",
+  "startedAt": null,
+  "completedAt": 1730145924,
+  "updatedAt": 1730145925,
+  "wPlacement": 2,
+  "lPlacement": 3,
+  "totalGames": 5,
+  "bestOf": 3,
+  "station": null,
+  "slots": [
+   {
+    "slotIndex": 0,
+    "prereqType": "set",
+    "prereqId": "81597689",
+    "prereqPlacement": 1,
+    "seed": {
+     "id": "32026034",
+     "seedNum": 5
+    },
+    "entrant": {
+     "id": "18257184",
+     "name": "Player 2"
+    },
+    "standing": {
+     "placement": 1,
+     "stats": {
+      "score": {
+       "value": 2
+      }
+     }
+    }
+   },
+   {
+    "slotIndex": 1,
+    "prereqType": "set",
+    "prereqId": "81597690",
+    "prereqPlacement": 1,
+    "seed": {
+     "id": "32026030",
+     "seedNum": 2
+    },
+    "entrant": {
+     "id": "18243148",
+     "name": "Player 4"
+    },
+    "standing": {
+     "placement": 2,
+     "stats": {
+      "score": {
+       "value": 0
+      }
+     }
+    }
+   }
+  ]
+ },
+ {
+  "id": "81597692",
+  "identifier": "E",
+  "round": 4,
+  "fullRoundText": "Grand Final",
+  "state": 3,
+  "winnerId": 18257596,
+  "displayScore": "INT | Marblelous 0 - EpsilonToast 2",
+  "startedAt": null,
+  "completedAt": 1730147552,
+  "updatedAt": 1730147553,
+  "wPlacement": 1,
+  "lPlacement": 2,
+  "totalGames": 5,
+  "bestOf": 3,
+  "station": null,
+  "slots": [
+   {
+    "slotIndex": 0,
+    "prereqType": "set",
+    "prereqId": "81597691",
+    "prereqPlacement": 1,
+    "seed": {
+     "id": "32026034",
+     "seedNum": 5
+    },
+    "entrant": {
+     "id": "18257184",
+     "name": "Player 2"
+    },
+    "standing": {
+     "placement": 2,
+     "stats": {
+      "score": {
+       "value": 0
+      }
+     }
+    }
+   },
+   {
+    "slotIndex": 1,
+    "prereqType": "set",
+    "prereqId": "81597707",
+    "prereqPlacement": 1,
+    "seed": {
+     "id": "32026032",
+     "seedNum": 4
+    },
+    "entrant": {
+     "id": "18257596",
+     "name": "Player 1"
+    },
+    "standing": {
+     "placement": 1,
+     "stats": {
+      "score": {
+       "value": 2
+      }
+     }
+    }
+   }
+  ]
+ },
+ {
+  "id": "81597693",
+  "identifier": "F",
+  "round": 4,
+  "fullRoundText": "Grand Final Reset",
+  "state": 3,
+  "winnerId": 18257184,
+  "displayScore": "EpsilonToast 1 - INT | Marblelous 2",
+  "startedAt": null,
+  "completedAt": 1730148302,
+  "updatedAt": 1730148303,
+  "wPlacement": 1,
+  "lPlacement": 2,
+  "totalGames": 5,
+  "bestOf": 3,
+  "station": null,
+  "slots": [
+   {
+    "slotIndex": 0,
+    "prereqType": "set",
+    "prereqId": "81597692",
+    "prereqPlacement": 1,
+    "seed": {
+     "id": "32026032",
+     "seedNum": 4
+    },
+    "entrant": {
+     "id": "18257596",
+     "name": "Player 1"
+    },
+    "standing": {
+     "placement": 2,
+     "stats": {
+      "score": {
+       "value": 1
+      }
+     }
+    }
+   },
+   {
+    "slotIndex": 1,
+    "prereqType": "set",
+    "prereqId": "81597692",
+    "prereqPlacement": 2,
+    "seed": {
+     "id": "32026034",
+     "seedNum": 5
+    },
+    "entrant": {
+     "id": "18257184",
+     "name": "Player 2"
+    },
+    "standing": {
+     "placement": 1,
+     "stats": {
+      "score": {
+       "value": 2
+      }
+     }
+    }
+   }
+  ]
+ },
+ {
+  "id": "81597704",
+  "identifier": "G",
+  "round": -4,
+  "fullRoundText": "Losers Quarter-Final",
+  "state": 3,
+  "winnerId": 18257596,
+  "displayScore": "KIT SC | Deixon 0 - EpsilonToast 2",
+  "startedAt": null,
+  "completedAt": 1730145650,
+  "updatedAt": 1730145650,
+  "wPlacement": 4,
+  "lPlacement": 5,
+  "totalGames": 5,
+  "bestOf": 3,
+  "station": null,
+  "slots": [
+   {
+    "slotIndex": 0,
+    "prereqType": "set",
+    "prereqId": "81597690",
+    "prereqPlacement": 2,
+    "seed": {
+     "id": "32026031",
+     "seedNum": 3
+    },
+    "entrant": {
+     "id": "18241179",
+     "name": "Player 5"
+    },
+    "standing": {
+     "placement": 2,
+     "stats": {
+      "score": {
+       "value": 0
+      }
+     }
+    }
+   },
+   {
+    "slotIndex": 1,
+    "prereqType": "set",
+    "prereqId": "81597702",
+    "prereqPlacement": 1,
+    "seed": {
+     "id": "32026032",
+     "seedNum": 4
+    },
+    "entrant": {
+     "id": "18257596",
+     "name": "Player 1"
+    },
+    "standing": {
+     "placement": 1,
+     "stats": {
+      "score": {
+       "value": 2
+      }
+     }
+    }
+   }
+  ]
+ },
+ {
+  "id": "81597706",
+  "identifier": "H",
+  "round": -5,
+  "fullRoundText": "Losers Semi-Final",
+  "state": 3,
+  "winnerId": 18257596,
+  "displayScore": "EpsilonToast 2 - McRib^^ 0",
+  "startedAt": null,
+  "completedAt": 1730146324,
+  "updatedAt": 1730146324,
+  "wPlacement": 3,
+  "lPlacement": 4,
+  "totalGames": 5,
+  "bestOf": 3,
+  "station": null,
+  "slots": [
+   {
+    "slotIndex": 0,
+    "prereqType": "set",
+    "prereqId": "81597704",
+    "prereqPlacement": 1,
+    "seed": {
+     "id": "32026032",
+     "seedNum": 4
+    },
+    "entrant": {
+     "id": "18257596",
+     "name": "Player 1"
+    },
+    "standing": {
+     "placement": 1,
+     "stats": {
+      "score": {
+       "value": 2
+      }
+     }
+    }
+   },
+   {
+    "slotIndex": 1,
+    "prereqType": "set",
+    "prereqId": "81597705",
+    "prereqPlacement": 1,
+    "seed": {
+     "id": "32026028",
+     "seedNum": 1
+    },
+    "entrant": {
+     "id": "18258703",
+     "name": "Player 3"
+    },
+    "standing": {
+     "placement": 2,
+     "stats": {
+      "score": {
+       "value": 0
+      }
+     }
+    }
+   }
+  ]
+ },
+ {
+  "id": "81597707",
+  "identifier": "I",
+  "round": -6,
+  "fullRoundText": "Losers Final",
+  "state": 3,
+  "winnerId": 18257596,
+  "displayScore": "KIT SC | QuaxLink 0 - EpsilonToast 2",
+  "startedAt": null,
+  "completedAt": 1730147547,
+  "updatedAt": 1730147547,
+  "wPlacement": 2,
+  "lPlacement": 3,
+  "totalGames": 5,
+  "bestOf": 3,
+  "station": null,
+  "slots": [
+   {
+    "slotIndex": 0,
+    "prereqType": "set",
+    "prereqId": "81597691",
+    "prereqPlacement": 2,
+    "seed": {
+     "id": "32026030",
+     "seedNum": 2
+    },
+    "entrant": {
+     "id": "18243148",
+     "name": "Player 4"
+    },
+    "standing": {
+     "placement": 2,
+     "stats": {
+      "score": {
+       "value": 0
+      }
+     }
+    }
+   },
+   {
+    "slotIndex": 1,
+    "prereqType": "set",
+    "prereqId": "81597706",
+    "prereqPlacement": 1,
+    "seed": {
+     "id": "32026032",
+     "seedNum": 4
+    },
+    "entrant": {
+     "id": "18257596",
+     "name": "Player 1"
+    },
+    "standing": {
+     "placement": 1,
+     "stats": {
+      "score": {
+       "value": 2
+      }
+     }
+    }
+   }
+  ]
+ },
+ {
+  "id": "81597685",
+  "identifier": "J",
+  "round": 1,
+  "fullRoundText": "Winners Quarter-Final",
+  "state": 3,
+  "winnerId": 18258703,
+  "displayScore": "Bye",
+  "startedAt": null,
+  "completedAt": 1730144066,
+  "updatedAt": 1730144925,
+  "wPlacement": 4,
+  "lPlacement": 5,
+  "totalGames": 5,
+  "bestOf": 3,
+  "station": null,
+  "slots": [
+   {
+    "slotIndex": 0,
+    "prereqType": "seed",
+    "prereqId": "32026028",
+    "prereqPlacement": null,
+    "seed": {
+     "id": "32026028",
+     "seedNum": 1
+    },
+    "entrant": {
+     "id": "18258703",
+     "name": "Player 3"
+    },
+    "standing": {
+     "placement": 1,
+     "stats": {
+      "score": {
+       "value": 0
+      }
+     }
+    }
+   },
+   {
+    "slotIndex": 1,
+    "prereqType": "bye",
+    "prereqId": null,
+    "prereqPlacement": null,
+    "seed": null,
+    "entrant": null,
+    "standing": null
+   }
+  ]
+ },
+ {
+  "id": "81597687",
+  "identifier": "K",
+  "round": 1,
+  "fullRoundText": "Winners Quarter-Final",
+  "state": 3,
+  "winnerId": 18243148,
+  "displayScore": "Bye",
+  "startedAt": null,
+  "completedAt": 1730144066,
+  "updatedAt": 1730144925,
+  "wPlacement": 5,
+  "lPlacement": 7,
+  "totalGames": 5,
+  "bestOf": 3,
+  "station": null,
+  "slots": [
+   {
+    "slotIndex": 0,
+    "prereqType": "seed",
+    "prereqId": "32026030",
+    "prereqPlacement": null,
+    "seed": {
+     "id": "32026030",
+     "seedNum": 2
+    },
+    "entrant": {
+     "id": "18243148",
+     "name": "Player 4"
+    },
+    "standing": {
+     "placement": 1,
+     "stats": {
+      "score": {
+       "value": 0
+      }
+     }
+    }
+   },
+   {
+    "slotIndex": 1,
+    "prereqType": "bye",
+    "prereqId": null,
+    "prereqPlacement": null,
+    "seed": null,
+    "entrant": null,
+    "standing": null
+   }
+  ]
+ },
+ {
+  "id": "81597688",
+  "identifier": "L",
+  "round": 1,
+  "fullRoundText": "Winners Quarter-Final",
+  "state": 3,
+  "winnerId": 18241179,
+  "displayScore": "Bye",
+  "startedAt": null,
+  "completedAt": 1730144066,
+  "updatedAt": 1730144925,
+  "wPlacement": 5,
+  "lPlacement": 7,
+  "totalGames": 5,
+  "bestOf": 3,
+  "station": null,
+  "slots": [
+   {
+    "slotIndex": 0,
+    "prereqType": "seed",
+    "prereqId": "32026031",
+    "prereqPlacement": null,
+    "seed": {
+     "id": "32026031",
+     "seedNum": 3
+    },
+    "entrant": {
+     "id": "18241179",
+     "name": "Player 5"
+    },
+    "standing": {
+     "placement": 1,
+     "stats": {
+      "score": {
+       "value": 0
+      }
+     }
+    }
+   },
+   {
+    "slotIndex": 1,
+    "prereqType": "bye",
+    "prereqId": null,
+    "prereqPlacement": null,
+    "seed": null,
+    "entrant": null,
+    "standing": null
+   }
+  ]
+ },
+ {
+  "id": "81597694",
+  "identifier": "M",
+  "round": -1,
+  "fullRoundText": "Losers Round 1",
+  "state": 1,
+  "winnerId": null,
+  "displayScore": null,
+  "startedAt": null,
+  "completedAt": null,
+  "updatedAt": 1730144925,
+  "wPlacement": null,
+  "lPlacement": null,
+  "totalGames": 5,
+  "bestOf": 3,
+  "station": null,
+  "slots": [
+   {
+    "slotIndex": 0,
+    "prereqType": "bye",
+    "prereqId": null,
+    "prereqPlacement": null,
+    "seed": null,
+    "entrant": null,
+    "standing": null
+   },
+   {
+    "slotIndex": 1,
+    "prereqType": "bye",
+    "prereqId": null,
+    "prereqPlacement": null,
+    "seed": null,
+    "entrant": null,
+    "standing": null
+   }
+  ]
+ },
+ {
+  "id": "81597695",
+  "identifier": "N",
+  "round": -1,
+  "fullRoundText": "Losers Round 1",
+  "state": 1,
+  "winnerId": null,
+  "displayScore": null,
+  "startedAt": null,
+  "completedAt": null,
+  "updatedAt": 1730144925,
+  "wPlacement": null,
+  "lPlacement": 5,
+  "totalGames": 5,
+  "bestOf": 3,
+  "station": null,
+  "slots": [
+   {
+    "slotIndex": 0,
+    "prereqType": "bye",
+    "prereqId": null,
+    "prereqPlacement": null,
+    "seed": null,
+    "entrant": null,
+    "standing": null
+   },
+   {
+    "slotIndex": 1,
+    "prereqType": "bye",
+    "prereqId": null,
+    "prereqPlacement": null,
+    "seed": null,
+    "entrant": null,
+    "standing": null
+   }
+  ]
+ },
+ {
+  "id": "81597696",
+  "identifier": "O",
+  "round": -1,
+  "fullRoundText": "Losers Round 1",
+  "state": 1,
+  "winnerId": null,
+  "displayScore": null,
+  "startedAt": null,
+  "completedAt": null,
+  "updatedAt": 1730144925,
+  "wPlacement": null,
+  "lPlacement": null,
+  "totalGames": 5,
+  "bestOf": 3,
+  "station": null,
+  "slots": [
+   {
+    "slotIndex": 0,
+    "prereqType": "bye",
+    "prereqId": null,
+    "prereqPlacement": null,
+    "seed": null,
+    "entrant": null,
+    "standing": null
+   },
+   {
+    "slotIndex": 1,
+    "prereqType": "bye",
+    "prereqId": null,
+    "prereqPlacement": null,
+    "seed": null,
+    "entrant": null,
+    "standing": null
+   }
+  ]
+ },
+ {
+  "id": "81597697",
+  "identifier": "P",
+  "round": -1,
+  "fullRoundText": "Losers Round 1",
+  "state": 1,
+  "winnerId": null,
+  "displayScore": null,
+  "startedAt": null,
+  "completedAt": null,
+  "updatedAt": 1730144925,
+  "wPlacement": null,
+  "lPlacement": null,
+  "totalGames": 5,
+  "bestOf": 3,
+  "station": null,
+  "slots": [
+   {
+    "slotIndex": 0,
+    "prereqType": "bye",
+    "prereqId": null,
+    "prereqPlacement": null,
+    "seed": null,
+    "entrant": null,
+    "standing": null
+   },
+   {
+    "slotIndex": 1,
+    "prereqType": "bye",
+    "prereqId": null,
+    "prereqPlacement": null,
+    "seed": null,
+    "entrant": null,
+    "standing": null
+   }
+  ]
+ },
+ {
+  "id": "81597698",
+  "identifier": "Q",
+  "round": -2,
+  "fullRoundText": "Losers Round 1",
+  "state": 1,
+  "winnerId": null,
+  "displayScore": null,
+  "startedAt": null,
+  "completedAt": null,
+  "updatedAt": 1730144925,
+  "wPlacement": null,
+  "lPlacement": 5,
+  "totalGames": 5,
+  "bestOf": 3,
+  "station": null,
+  "slots": [
+   {
+    "slotIndex": 0,
+    "prereqType": "bye",
+    "prereqId": "81597685",
+    "prereqPlacement": null,
+    "seed": null,
+    "entrant": null,
+    "standing": null
+   },
+   {
+    "slotIndex": 1,
+    "prereqType": "bye",
+    "prereqId": "81597694",
+    "prereqPlacement": null,
+    "seed": null,
+    "entrant": null,
+    "standing": null
+   }
+  ]
+ },
+ {
+  "id": "81597699",
+  "identifier": "R",
+  "round": -2,
+  "fullRoundText": "Losers Round 1",
+  "state": 3,
+  "winnerId": 18257596,
+  "displayScore": "Bye",
+  "startedAt": null,
+  "completedAt": 1730144925,
+  "updatedAt": 1730144925,
+  "wPlacement": 5,
+  "lPlacement": 7,
+  "totalGames": 5,
+  "bestOf": 3,
+  "station": null,
+  "slots": [
+   {
+    "slotIndex": 0,
+    "prereqType": "set",
+    "prereqId": "81597686",
+    "prereqPlacement": 2,
+    "seed": {
+     "id": "32026032",
+     "seedNum": 4
+    },
+    "entrant": {
+     "id": "18257596",
+     "name": "Player 1"
+    },
+    "standing": {
+     "placement": 1,
+     "stats": {
+      "score": {
+       "value": 0
+      }
+     }
+    }
+   },
+   {
+    "slotIndex": 1,
+    "prereqType": "bye",
+    "prereqId": "81597695",
+    "prereqPlacement": null,
+    "seed": null,
+    "entrant": null,
+    "standing": null
+   }
+  ]
+ },
+ {
+  "id": "81597700",
+  "identifier": "S",
+  "round": -2,
+  "fullRoundText": "Losers Round 1",
+  "state": 1,
+  "winnerId": null,
+  "displayScore": null,
+  "startedAt": null,
+  "completedAt": null,
+  "updatedAt": 1730144925,
+  "wPlacement": null,
+  "lPlacement": null,
+  "totalGames": 5,
+  "bestOf": 3,
+  "station": null,
+  "slots": [
+   {
+    "slotIndex": 0,
+    "prereqType": "bye",
+    "prereqId": "81597687",
+    "prereqPlacement": null,
+    "seed": null,
+    "entrant": null,
+    "standing": null
+   },
+   {
+    "slotIndex": 1,
+    "prereqType": "bye",
+    "prereqId": "81597696",
+    "prereqPlacement": null,
+    "seed": null,
+    "entrant": null,
+    "standing": null
+   }
+  ]
+ },
+ {
+  "id": "81597701",
+  "identifier": "T",
+  "round": -2,
+  "fullRoundText": "Losers Round 1",
+  "state": 1,
+  "winnerId": null,
+  "displayScore": null,
+  "startedAt": null,
+  "completedAt": null,
+  "updatedAt": 1730144925,
+  "wPlacement": null,
+  "lPlacement": null,
+  "totalGames": 5,
+  "bestOf": 3,
+  "station": null,
+  "slots": [
+   {
+    "slotIndex": 0,
+    "prereqType": "bye",
+    "prereqId": "81597688",
+    "prereqPlacement": null,
+    "seed": null,
+    "entrant": null,
+    "standing": null
+   },
+   {
+    "slotIndex": 1,
+    "prereqType": "bye",
+    "prereqId": "81597697",
+    "prereqPlacement": null,
+    "seed": null,
+    "entrant": null,
+    "standing": null
+   }
+  ]
+ },
+ {
+  "id": "81597702",
+  "identifier": "U",
+  "round": -3,
+  "fullRoundText": "Losers Round 1",
+  "state": 3,
+  "winnerId": 18257596,
+  "displayScore": "Bye",
+  "startedAt": null,
+  "completedAt": 1730144925,
+  "updatedAt": 1730144925,
+  "wPlacement": 5,
+  "lPlacement": 7,
+  "totalGames": 5,
+  "bestOf": 3,
+  "station": null,
+  "slots": [
+   {
+    "slotIndex": 0,
+    "prereqType": "bye",
+    "prereqId": "81597698",
+    "prereqPlacement": null,
+    "seed": null,
+    "entrant": null,
+    "standing": null
+   },
+   {
+    "slotIndex": 1,
+    "prereqType": "set",
+    "prereqId": "81597699",
+    "prereqPlacement": 1,
+    "seed": {
+     "id": "32026032",
+     "seedNum": 4
+    },
+    "entrant": {
+     "id": "18257596",
+     "name": "Player 1"
+    },
+    "standing": {
+     "placement": 1,
+     "stats": {
+      "score": {
+       "value": 0
+      }
+     }
+    }
+   }
+  ]
+ },
+ {
+  "id": "81597703",
+  "identifier": "V",
+  "round": -3,
+  "fullRoundText": "Losers Round 1",
+  "state": 1,
+  "winnerId": null,
+  "displayScore": null,
+  "startedAt": null,
+  "completedAt": null,
+  "updatedAt": 1730144925,
+  "wPlacement": null,
+  "lPlacement": 4,
+  "totalGames": 5,
+  "bestOf": 3,
+  "station": null,
+  "slots": [
+   {
+    "slotIndex": 0,
+    "prereqType": "bye",
+    "prereqId": "81597700",
+    "prereqPlacement": null,
+    "seed": null,
+    "entrant": null,
+    "standing": null
+   },
+   {
+    "slotIndex": 1,
+    "prereqType": "bye",
+    "prereqId": "81597701",
+    "prereqPlacement": null,
+    "seed": null,
+    "entrant": null,
+    "standing": null
+   }
+  ]
+ },
+ {
+  "id": "81597705",
+  "identifier": "W",
+  "round": -4,
+  "fullRoundText": "Losers Quarter-Final",
+  "state": 3,
+  "winnerId": 18258703,
+  "displayScore": "Bye",
+  "startedAt": null,
+  "completedAt": 1730145408,
+  "updatedAt": 1730145409,
+  "wPlacement": 4,
+  "lPlacement": 5,
+  "totalGames": 5,
+  "bestOf": 3,
+  "station": null,
+  "slots": [
+   {
+    "slotIndex": 0,
+    "prereqType": "set",
+    "prereqId": "81597689",
+    "prereqPlacement": 2,
+    "seed": {
+     "id": "32026028",
+     "seedNum": 1
+    },
+    "entrant": {
+     "id": "18258703",
+     "name": "Player 3"
+    },
+    "standing": {
+     "placement": 1,
+     "stats": {
+      "score": {
+       "value": 0
+      }
+     }
+    }
+   },
+   {
+    "slotIndex": 1,
+    "prereqType": "bye",
+    "prereqId": "81597703",
+    "prereqPlacement": null,
+    "seed": null,
+    "entrant": null,
+    "standing": null
+   }
+  ]
+ }
+]

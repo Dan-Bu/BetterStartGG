@@ -41,6 +41,12 @@
         @if (error()) {
           <p class="error" role="alert">{{ error() }} <button type="button" class="link" (click)="error.set('')">dismiss</button></p>
         }
+        @for (n of live.notices(); track n.at) {
+          <p class="notice" role="status">
+            {{ n.at | date: 'HH:mm' }} · {{ n.text }}
+            <button type="button" class="link" (click)="dismissNotice(n.at)">dismiss</button>
+          </p>
+        }
         @if (!live.events().length) {
           <p class="muted">No events selected. <a routerLink="/setup">Tournament setup</a></p>
         }
@@ -57,6 +63,9 @@
                   <header>
                     <span class="round">{{ r.set.fullRoundText }}</span>
                     <span class="ident">{{ r.set.identifier }}</span>
+                    @if (r.set.station?.number) {
+                      <span class="stn">Station {{ r.set.station?.number }}</span>
+                    }
                     @if (showGroup()) {
                       <span class="grp muted">{{ live.events().length > 1 ? r.group.eventName + ' · ' : '' }}{{ r.group.label }}</span>
                     }
@@ -78,12 +87,18 @@
                     <footer>
                       @switch (col.id) {
                         @case ('ready') {
-                          <button type="button" [disabled]="busy() === r.key" (click)="act(r, 'call')">Call</button>
+                          @if (stations().length) {
+                            <ng-container *ngTemplateOutlet="stationPick; context: { $implicit: r }" />
+                          }
+                          <button type="button" [disabled]="busy() === r.key" (click)="call(r)">Call</button>
                           <button type="button" class="alt" [disabled]="busy() === r.key" (click)="act(r, 'start')">Start</button>
                           <button type="button" class="alt" (click)="reporting.set(r.key)">Report</button>
                         }
                         @case ('called') {
                           <span class="since muted">{{ since(r.set.updatedAt) }}</span>
+                          @if (stations().length) {
+                            <ng-container *ngTemplateOutlet="stationPick; context: { $implicit: r }" />
+                          }
                           <button type="button" class="alt" [disabled]="busy() === r.key" (click)="act(r, 'start')">Start</button>
                           <button type="button" (click)="reporting.set(r.key)">Report</button>
                         }
@@ -107,7 +122,7 @@
       <aside class="side">
         <div class="tabs" role="tablist">
           <button type="button" role="tab" [class.on]="tab() === 'outbox'" (click)="tab.set('outbox')">
-            start.gg sync
+            Sync
             @if (live.outbox(); as o) {
               @if (o.conflicts + o.failed) {
                 <span class="pill bad">{{ o.conflicts + o.failed }}</span>
@@ -117,10 +132,26 @@
               }
             }
           </button>
+          <button type="button" role="tab" [class.on]="tab() === 'stations'" (click)="tab.set('stations')">Stations</button>
           <button type="button" role="tab" [class.on]="tab() === 'audit'" (click)="showAudit()">Log</button>
         </div>
 
-        @if (tab() === 'outbox') {
+        @if (tab() === 'stations') {
+          @for (s of stations(); track s.station.id) {
+            <div class="stn-row" [class.busy]="s.set">
+              <strong>{{ s.station.number }}</strong>
+              @if (s.set; as r) {
+                <span>{{ r.names.join(' vs ') }} <span class="muted small">{{ r.set.state === 6 ? 'called' : 'playing' }}</span></span>
+              } @else {
+                <span class="muted">free</span>
+                <button type="button" class="x" [disabled]="stationBusy()" (click)="removeStation(s.station)" [attr.aria-label]="'Delete station ' + s.station.number">×</button>
+              }
+            </div>
+          } @empty {
+            <p class="muted small">No stations yet. With stations, "Call" puts the set on the lowest free one.</p>
+          }
+          <p><button type="button" [disabled]="stationBusy()" (click)="addStation()">Add station</button></p>
+        } @else if (tab() === 'outbox') {
           @if (live.status(); as st) {
             <p class="muted small">
               {{ st.online ? 'Online' : 'Offline' }} · {{ st.requestsUsed }}/80 requests per minute
@@ -148,7 +179,7 @@
               }
               @if (it.status === 'conflict' || it.status === 'failed') {
                 <div class="resolve">
-                  <button type="button" (click)="resolve(it, true)">{{ it.status === 'conflict' ? 'Keep ours' : 'Retry' }}</button>
+                  <button type="button" (click)="resolve(it, true)">{{ it.status === 'conflict' ? 'Keep ours' : 'Retry with my login' }}</button>
                   <button type="button" class="ghost" (click)="resolve(it, false)">
                     {{ it.status === 'conflict' ? "Use start.gg's" : 'Discard' }}
                   </button>
@@ -175,3 +206,20 @@
     </div>
   }
 }
+
+<ng-template #stationPick let-r>
+  <select
+    class="stn-pick"
+    [value]="r.set.station?.id ?? ''"
+    (change)="assign(r, $any($event.target).value)"
+    [disabled]="busy() === r.key"
+    aria-label="Station"
+  >
+    <option value="" disabled>Station…</option>
+    @for (s of stations(); track s.station.id) {
+      <option [value]="s.station.id" [disabled]="s.set && s.set.key !== r.key">
+        {{ s.station.number }}{{ s.set && s.set.key !== r.key ? ' (busy)' : '' }}
+      </option>
+    }
+  </select>
+</ng-template>

@@ -1,10 +1,21 @@
 import { Injectable, computed, signal } from '@angular/core';
-import { EventInfo, OutboxSnapshot, SetData, SetsEvent, SyncStatus, TournamentSnapshot } from './models';
+import {
+  EventInfo,
+  LadderState,
+  OutboxSnapshot,
+  SetData,
+  SetsEvent,
+  SyncStatus,
+  TournamentSnapshot,
+  TunnelStatus,
+} from './models';
 
 /**
  * Live connection to the BetterStartGG server. Holds tournament structure,
- * sync status and the sets of every bracket group any view asked for, kept
- * current through the server's event stream (SSE).
+ * sync status, the ladder and the sets of every bracket group any view asked
+ * for, kept current through the server's event stream (SSE) on the venue
+ * network, or by long-polling /api/updates through the internet tunnel
+ * (https), which does not pass SSE.
  */
 @Injectable({ providedIn: 'root' })
 export class LiveService {
@@ -13,6 +24,12 @@ export class LiveService {
   readonly snapshot = signal<TournamentSnapshot | null>(null);
   /** Queued start.gg actions (pending, conflicts, recent). */
   readonly outbox = signal<OutboxSnapshot | null>(null);
+  /** Short notes for TOs, e.g. "Dragon registered" (newest last). */
+  readonly notices = signal<{ at: number; text: string }[]>([]);
+  readonly ladder = signal<LadderState | null>(null);
+  /** Server clock minus this device's clock (ms), for countdowns. */
+  readonly clockOffset = signal(0);
+  readonly tunnel = signal<TunnelStatus | null>(null);
 
   /** groupId → identifier → set */
   private readonly groups = signal<Record<string, Record<string, SetData>>>({});
@@ -40,7 +57,16 @@ export class LiveService {
     return computed(() => this.events().find((e) => e.id === eventId) ?? null);
   }
 
+  /** Server time now (ms). */
+  serverNow() {
+    return Date.now() + this.clockOffset();
+  }
+
   private connect() {
+    if (typeof location !== 'undefined' && location.protocol === 'https:') {
+      void this.poll();
+      return;
+    }
     if (typeof EventSource === 'undefined') return; // tests / very old browsers
     const es = new EventSource('/api/stream');
     this.source = es;
@@ -51,10 +77,66 @@ export class LiveService {
       if (wasDisconnected) for (const g of this.loaded) void this.fetchGroup(g);
     });
     es.addEventListener('error', () => this.connected.set(false));
-    es.addEventListener('status', (e) => this.status.set(JSON.parse((e as MessageEvent).data)));
-    es.addEventListener('tournament', (e) => this.snapshot.set(JSON.parse((e as MessageEvent).data)));
-    es.addEventListener('sets', (e) => this.merge(JSON.parse((e as MessageEvent).data)));
-    es.addEventListener('outbox', (e) => this.outbox.set(JSON.parse((e as MessageEvent).data)));
+    for (const type of ['status', 'tournament', 'sets', 'outbox', 'notice', 'ladder', 'tunnel']) {
+      es.addEventListener(type, (e) => this.handle(type, JSON.parse((e as MessageEvent).data)));
+    }
+  }
+
+  /** Long-polling: asks for everything after the last event it saw. */
+  private async poll() {
+    let seq: number | null = null;
+    let failures = 0;
+    for (;;) {
+      const started = Date.now();
+      try {
+        const res = await fetch(seq == null ? '/api/updates' : `/api/updates?since=${seq}`, { cache: 'no-store' });
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        const body = (await res.json()) as { seq: number; reset: boolean; events: { type: string; data: unknown }[] };
+        const wasDisconnected = !this.connected();
+        this.connected.set(true);
+        failures = 0;
+        if (wasDisconnected || body.reset) for (const g of this.loaded) void this.fetchGroup(g);
+        for (const e of body.events) this.handle(e.type, e.data);
+        seq = body.seq;
+        // The server answers at once when it is busy: don't hammer it.
+        if (!body.events.length && Date.now() - started < 1000) await sleep(3000);
+      } catch {
+        this.connected.set(false);
+        failures++;
+        await sleep(Math.min(10_000, 1000 * 2 ** failures));
+      }
+    }
+  }
+
+  private handle(type: string, data: unknown) {
+    switch (type) {
+      case 'status':
+        this.status.set(data as SyncStatus);
+        break;
+      case 'tournament':
+        this.snapshot.set(data as TournamentSnapshot);
+        break;
+      case 'sets':
+        this.merge(data as SetsEvent);
+        break;
+      case 'outbox':
+        this.outbox.set(data as OutboxSnapshot);
+        break;
+      case 'ladder': {
+        const l = data as LadderState;
+        this.clockOffset.set(l.now - Date.now());
+        this.ladder.set(l);
+        break;
+      }
+      case 'tunnel':
+        this.tunnel.set(data as TunnelStatus);
+        break;
+      case 'notice': {
+        const n = data as { text: string };
+        this.notices.update((list) => [...list.slice(-4), { at: Date.now(), text: n.text }]);
+        break;
+      }
+    }
   }
 
   private ensureGroup(groupId: string) {
@@ -79,4 +161,8 @@ export class LiveService {
       return { ...all, [ev.groupId]: current };
     });
   }
+}
+
+function sleep(ms: number) {
+  return new Promise((resolve) => setTimeout(resolve, ms));
 }

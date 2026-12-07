@@ -10,15 +10,20 @@ import (
 	"net/http"
 	"path"
 	"strings"
+	"sync/atomic"
 	"time"
 
 	qrcode "github.com/skip2/go-qrcode"
 
 	"github.com/Dan-Bu/BetterStartGG/internal/actions"
 	"github.com/Dan-Bu/BetterStartGG/internal/auth"
+	"github.com/Dan-Bu/BetterStartGG/internal/ladder"
 	"github.com/Dan-Bu/BetterStartGG/internal/live"
+	"github.com/Dan-Bu/BetterStartGG/internal/public"
+	"github.com/Dan-Bu/BetterStartGG/internal/seeding"
 	"github.com/Dan-Bu/BetterStartGG/internal/store"
 	"github.com/Dan-Bu/BetterStartGG/internal/syncer"
+	"github.com/Dan-Bu/BetterStartGG/internal/tunnel"
 )
 
 // Info describes the running instance (shown on the TO screen as QR codes).
@@ -37,12 +42,21 @@ type Deps struct {
 	Poller  *syncer.Poller
 	Auth    *auth.Service
 	Actions *actions.Service
+	Seeding *seeding.Service
+	Ladder  *ladder.Service
+	Tunnel  *tunnel.Manager
+	// BaseCtx lives as long as the app (the tunnel runs within it).
+	BaseCtx context.Context
 }
 
 // Server wires HTTP routes.
 type Server struct {
 	Deps
 	mux *http.ServeMux
+
+	publicMux *http.ServeMux
+	limiter   *limiter
+	longPolls atomic.Int64 // long-polls held open for tunnel clients
 }
 
 // New returns the HTTP handler.
@@ -67,15 +81,50 @@ func New(d Deps) *Server {
 	// The OAuth app secret is only ever entered on the laptop.
 	s.mux.Handle("GET /api/setup/oauth", localOnly(http.HandlerFunc(s.oauthGet)))
 	s.mux.Handle("POST /api/setup/oauth", localOnly(http.HandlerFunc(s.oauthSet)))
-	// TO actions, sent to start.gg through the outbox.
-	s.mux.Handle("POST /api/actions", s.toOnly(s.doAction))
+	// Actions, sent to start.gg through the outbox (TOs: all; players: report own sets).
+	s.mux.Handle("POST /api/actions", s.loggedIn(s.doAction))
 	s.mux.Handle("GET /api/outbox", s.toOnly(s.outbox))
 	s.mux.Handle("POST /api/outbox/{id}/resolve", s.toOnly(s.resolve))
 	s.mux.Handle("GET /api/audit", s.toOnly(s.audit))
+	// Seeding and stations (need internet; not queued).
+	s.mux.Handle("GET /api/phases/{id}/seeds", s.toOnly(s.phaseSeeds))
+	s.mux.Handle("POST /api/phases/{id}/seeding", s.toOnly(s.phaseSeeding))
+	s.mux.Handle("POST /api/phases/{id}/swap", s.toOnly(s.phaseSwap))
+	s.mux.Handle("POST /api/stations", s.toOnly(s.addStation))
+	s.mux.Handle("DELETE /api/stations/{id}", s.toOnly(s.deleteStation))
+	// New tournament / event helpers (start.gg creates them; we set them up).
+	s.mux.Handle("GET /api/setup/series", s.toOrLocal(s.setupSeries))
+	s.mux.Handle("POST /api/setup/find-tournament", s.toOrLocal(s.setupFindTournament))
+	s.mux.Handle("POST /api/setup/phases", s.toOnly(s.setupPhases))
+	// Start brackets, register players.
+	s.mux.Handle("POST /api/groups/{id}/start", s.toOnly(s.startGroup))
+	s.mux.Handle("POST /api/join", s.loggedIn(s.join))
+	s.mux.Handle("GET /api/players/search", s.toOnly(s.searchPlayers))
+	s.mux.Handle("POST /api/players/lookup", s.toOnly(s.lookupPlayer))
+	s.mux.Handle("POST /api/players/register", s.toOnly(s.registerPlayer))
+	// Long-polling replacement for /api/stream (the tunnel does not pass SSE).
+	s.mux.HandleFunc("GET /api/updates", s.updates)
+	// Internet access for players (Cloudflare quick tunnel).
+	s.mux.Handle("GET /api/tunnel", s.toOrLocal(s.tunnelGet))
+	s.mux.Handle("POST /api/tunnel", s.toOrLocal(s.tunnelSet))
+	// Ladder: players queue and report; TOs manage.
+	s.mux.HandleFunc("GET /api/ladder", s.ladderState)
+	s.mux.Handle("POST /api/ladder/{id}/queue", s.loggedIn(s.ladderJoin))
+	s.mux.Handle("DELETE /api/ladder/queue", s.loggedIn(s.ladderLeave))
+	s.mux.Handle("POST /api/ladder/matches/{id}/accept", s.loggedIn(s.ladderAccept))
+	s.mux.Handle("POST /api/ladder/matches/{id}/report", s.loggedIn(s.ladderReport))
+	s.mux.Handle("POST /api/ladder/matches/{id}/confirm", s.loggedIn(s.ladderConfirm))
+	s.mux.Handle("POST /api/ladder/matches/{id}/resolve", s.toOnly(s.ladderResolve))
+	s.mux.Handle("POST /api/ladders", s.toOnly(s.ladderCreate))
+	s.mux.Handle("PUT /api/ladders/{id}", s.toOnly(s.ladderUpdate))
+	s.mux.Handle("DELETE /api/ladders/{id}", s.toOnly(s.ladderArchive))
+	s.mux.Handle("POST /api/ladders/{id}/finish-event", s.toOnly(s.ladderFinishEvent))
+	s.mux.Handle("POST /api/ladders/{id}/end-season", s.toOnly(s.ladderEndSeason))
 	s.mux.HandleFunc("/api/", func(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusNotFound, "not found")
 	})
 	s.mux.HandleFunc("/", s.spa)
+	s.initPublic()
 	return s
 }
 
@@ -85,7 +134,11 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	// Cross-site form posts: cookies are SameSite=Lax already; also refuse
 	// state changes whose Origin is another site.
 	if r.Method != http.MethodGet && r.Method != http.MethodHead {
-		if o := r.Header.Get("Origin"); o != "" && o != "http://"+r.Host {
+		own := "http://" + r.Host
+		if public.Is(r) {
+			own = s.publicURL()
+		}
+		if o := r.Header.Get("Origin"); o != "" && o != own {
 			writeError(w, http.StatusForbidden, "cross-site request refused")
 			return
 		}
@@ -100,16 +153,18 @@ func (s *Server) health(w http.ResponseWriter, r *http.Request) {
 func (s *Server) infoHandler(w http.ResponseWriter, r *http.Request) {
 	info := struct {
 		Info
-		IsLocal bool `json:"isLocal"` // request comes from the laptop running the server
-	}{s.Info, isLoopback(r)}
+		IsLocal   bool   `json:"isLocal"`             // request comes from the laptop running the server
+		IsPublic  bool   `json:"isPublic"`            // request came through the internet tunnel
+		PublicURL string `json:"publicUrl,omitempty"` // tunnel URL while it runs
+	}{s.Info, isLoopback(r), public.Is(r), s.publicURL()}
 	writeJSON(w, http.StatusOK, info)
 }
 
 // qr renders a QR code PNG for one of this server's URLs.
 func (s *Server) qr(w http.ResponseWriter, r *http.Request) {
 	text := r.URL.Query().Get("text")
-	if !strings.HasPrefix(text, "http://") || len(text) > 200 {
-		writeError(w, http.StatusBadRequest, "text must be an http:// URL")
+	if !(strings.HasPrefix(text, "http://") || strings.HasPrefix(text, "https://")) || len(text) > 200 {
+		writeError(w, http.StatusBadRequest, "text must be an http(s):// URL")
 		return
 	}
 	png, err := qrcode.Encode(text, qrcode.Medium, 320)
@@ -152,6 +207,12 @@ func (s *Server) stream(w http.ResponseWriter, r *http.Request) {
 	}
 	msgs, cancel := s.Hub.Subscribe()
 	defer cancel()
+	// An open stream means the player's ladder page is still there.
+	var userID string
+	if id, ok := s.identify(r); ok && !id.Dev {
+		userID = id.UserID
+	}
+	s.touch(userID)
 
 	w.Header().Set("Content-Type", "text/event-stream")
 	w.Header().Set("Cache-Control", "no-cache")
@@ -160,6 +221,8 @@ func (s *Server) stream(w http.ResponseWriter, r *http.Request) {
 	writeEvent(w, "status", s.Poller.Status())
 	writeEvent(w, "tournament", s.Poller.Snapshot())
 	writeEvent(w, "outbox", s.Actions.Snapshot(r.Context()))
+	writeEvent(w, "ladder", s.Ladder.State())
+	writeEvent(w, "tunnel", s.Tunnel.Status())
 	flusher.Flush()
 
 	ping := time.NewTicker(25 * time.Second)
@@ -175,6 +238,7 @@ func (s *Server) stream(w http.ResponseWriter, r *http.Request) {
 			_, _ = w.Write(msg)
 			flusher.Flush()
 		case <-ping.C:
+			s.touch(userID)
 			_, _ = w.Write([]byte(": ping\n\n"))
 			flusher.Flush()
 		}

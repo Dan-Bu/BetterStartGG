@@ -9,6 +9,9 @@
   display: grid;
   grid-template-columns: 1fr 18rem;
   height: 100%;
+  &.with-ladder {
+    grid-template-columns: 1fr 18rem 17rem;
+  }
 }
 
 .main {
@@ -61,6 +64,7 @@ h1 {
 }
 
 aside {
+  overflow-x: hidden;
   background: var(--surface);
   border-left: 1px solid var(--border);
   padding: 1.5rem 1rem;
@@ -88,4 +92,60 @@ aside {
 
 .muted {
   color: var(--muted);
+}
+
+.qr {
+  margin-top: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+  align-items: center;
+  text-align: center;
+  font-size: 0.9rem;
+  img {
+    background: #fff;
+    padding: 0.35rem;
+    border-radius: 6px;
+    flex: none;
+  }
+  code {
+    font-size: 0.8rem;
+    color: var(--muted);
+    word-break: break-all; // tunnel addresses are long
+  }
+}
+
+aside.ladder {
+  .lm {
+    background: var(--bg);
+    border: 1px solid var(--border);
+    border-left: 4px solid var(--accent);
+    border-radius: 8px;
+    padding: 0.5rem 0.7rem;
+  }
+  .lm.found {
+    border-left-color: var(--warn);
+  }
+  .names {
+    display: flex;
+    gap: 0.4rem;
+    font-size: 1.1rem;
+    font-weight: 600;
+    flex-wrap: wrap;
+  }
+  .small {
+    font-size: 0.8rem;
+  }
+  .lq {
+    display: flex;
+    flex-direction: column;
+    gap: 0.1rem;
+    padding-top: 0.5rem;
+    border-top: 1px solid var(--border);
+  }
+  .top {
+    display: flex;
+    justify-content: space-between;
+    font-size: 0.9rem;
+  }
 }

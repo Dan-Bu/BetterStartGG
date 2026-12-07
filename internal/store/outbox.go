@@ -73,8 +73,8 @@ func scanOutbox(sc interface{ Scan(...any) error }) (OutboxItem, error) {
 }
 
 // Enqueue stores a new pending action together with the optimistic local
-// version of its set, atomically.
-func (s *Store) Enqueue(ctx context.Context, it OutboxItem, local SetRow) (OutboxItem, error) {
+// versions of its set and of the sets that follow from it, atomically.
+func (s *Store) Enqueue(ctx context.Context, it OutboxItem, local ...SetRow) (OutboxItem, error) {
 	tx, err := s.db.BeginTx(ctx, nil)
 	if err != nil {
 		return it, err
@@ -93,10 +93,12 @@ func (s *Store) Enqueue(ctx context.Context, it OutboxItem, local SetRow) (Outbo
 	if it.ID, err = res.LastInsertId(); err != nil {
 		return it, err
 	}
-	if _, err := tx.ExecContext(ctx,
-		`UPDATE sets SET state = ?, updated_at = ?, data = ? WHERE group_id = ? AND identifier = ?`,
-		local.State, local.UpdatedAt, string(local.Data), local.GroupID, local.Identifier); err != nil {
-		return it, err
+	for _, r := range local {
+		if _, err := tx.ExecContext(ctx,
+			`UPDATE sets SET state = ?, updated_at = ?, data = ? WHERE group_id = ? AND identifier = ?`,
+			r.State, r.UpdatedAt, string(r.Data), r.GroupID, r.Identifier); err != nil {
+			return it, err
+		}
 	}
 	return it, tx.Commit()
 }
@@ -156,11 +158,12 @@ func (s *Store) ListOutbox(ctx context.Context, recentDone int) ([]OutboxItem, e
 	return out, rows.Err()
 }
 
-// OpenActionsFor returns pending/conflict actions for a set, oldest first.
+// OpenActionsFor returns unfinished (pending, conflict, failed) actions for a
+// set, oldest first. Their local effect is kept until they are settled.
 func (s *Store) OpenActionsFor(ctx context.Context, groupID, identifier string) ([]OutboxItem, error) {
 	rows, err := s.db.QueryContext(ctx,
-		`SELECT `+outboxCols+` FROM outbox WHERE group_id = ? AND identifier = ? AND status IN (?, ?) ORDER BY id`,
-		groupID, identifier, OutboxPending, OutboxConflict)
+		`SELECT `+outboxCols+` FROM outbox WHERE group_id = ? AND identifier = ? AND status IN (?, ?, ?) ORDER BY id`,
+		groupID, identifier, OutboxPending, OutboxConflict, OutboxFailed)
 	if err != nil {
 		return nil, err
 	}
@@ -221,5 +224,31 @@ func (s *Store) ListAudit(ctx context.Context, limit int) ([]AuditEntry, error) 
 // SetOutboxPayload replaces an action's payload (conflict resolution).
 func (s *Store) SetOutboxPayload(ctx context.Context, id int64, payload []byte) error {
 	_, err := s.db.ExecContext(ctx, `UPDATE outbox SET payload = ? WHERE id = ?`, string(payload), id)
+	return err
+}
+
+// GroupsWithOpenActions returns the phase groups that have unfinished actions.
+func (s *Store) GroupsWithOpenActions(ctx context.Context) (map[string]bool, error) {
+	rows, err := s.db.QueryContext(ctx,
+		`SELECT DISTINCT group_id FROM outbox WHERE status IN (?, ?, ?)`, OutboxPending, OutboxConflict, OutboxFailed)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	out := map[string]bool{}
+	for rows.Next() {
+		var g string
+		if err := rows.Scan(&g); err != nil {
+			return nil, err
+		}
+		out[g] = true
+	}
+	return out, rows.Err()
+}
+
+// SetOutboxActor changes who an action is sent as (a TO taking over a
+// player's report that start.gg refused).
+func (s *Store) SetOutboxActor(ctx context.Context, id int64, session, name string) error {
+	_, err := s.db.ExecContext(ctx, `UPDATE outbox SET actor_session = ?, actor_name = ? WHERE id = ?`, session, name, id)
 	return err
 }

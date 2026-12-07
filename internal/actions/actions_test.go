@@ -8,6 +8,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"strings"
 	"sync"
 	"testing"
 	"time"
@@ -34,6 +35,9 @@ type fakeStartGG struct {
 	down    bool                                // simulate no internet
 	current map[string]map[string]any           // set ID → set JSON
 	mutate  func(op string, set map[string]any) // how the op changes the set
+	// custom answers an operation itself (data, true), before the default.
+	custom func(op string, vars map[string]any) (map[string]any, bool)
+	setIDs []string // setId of every mutation, in order
 }
 
 func (f *fakeStartGG) ServeHTTP(w http.ResponseWriter, r *http.Request) {
@@ -53,6 +57,15 @@ func (f *fakeStartGG) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	_ = json.NewDecoder(r.Body).Decode(&req)
 	f.calls = append(f.calls, req.Op)
 	id, _ := req.Vars["setId"].(string)
+	if id != "" && req.Op != "SetByID" {
+		f.setIDs = append(f.setIDs, id)
+	}
+	if f.custom != nil {
+		if data, ok := f.custom(req.Op, req.Vars); ok {
+			_ = json.NewEncoder(w).Encode(map[string]any{"data": data})
+			return
+		}
+	}
 	if id == "" {
 		id, _ = req.Vars["id"].(string)
 	}
@@ -64,6 +77,7 @@ func (f *fakeStartGG) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	field := map[string]string{
 		"MarkSetCalled": "markSetCalled", "MarkSetInProgress": "markSetInProgress",
 		"ResetSet": "resetSet", "UpdateBracketSet": "updateBracketSet", "SetByID": "set",
+		"AssignStation": "assignStation",
 	}[req.Op]
 	var data map[string]any
 	if req.Op == "ReportBracketSet" {
@@ -86,6 +100,7 @@ type env struct {
 	poll  *syncer.Poller
 	fake  *fakeStartGG
 	sets  []*startgg.SetFields
+	deny  map[string]bool // sessions whose login start.gg refuses
 }
 
 func setup(t *testing.T) *env {
@@ -116,11 +131,17 @@ func setup(t *testing.T) *env {
 		Endpoint: srv.URL, MaxRetries: -1, Backoff: func(int) time.Duration { return time.Millisecond },
 	})
 	p := syncer.New(context.Background(), client, st, live.NewHub())
-	svc := New(st, p, live.NewHub(), func(context.Context, string) (*startgg.Client, error) { return client, nil })
+	deny := map[string]bool{}
+	svc := New(st, p, live.NewHub(), func(_ context.Context, session string) (*startgg.Client, error) {
+		if deny[session] {
+			return nil, errors.New("login refused")
+		}
+		return client, nil
+	})
 	if err := p.StoreSets(context.Background(), "g1", sets); err != nil {
 		t.Fatal(err)
 	}
-	return &env{svc: svc, store: st, poll: p, fake: fake, sets: sets}
+	return &env{svc: svc, store: st, poll: p, fake: fake, sets: sets, deny: deny}
 }
 
 var to = Actor{Session: "dev", Name: "TO", Device: "test"}
@@ -328,5 +349,202 @@ func TestGameData(t *testing.T) {
 	}
 	if gameData(&ReportPayload{WinnerID: gryphon, IsDQ: true, Scores: map[string]int{gryphon: 2}}, row.Data) != nil {
 		t.Fatal("DQ must not send games")
+	}
+}
+
+func names(s startgg.SetFields) []string {
+	var out []string
+	for _, sl := range s.Slots {
+		if sl != nil && sl.Entrant != nil && sl.Entrant.Name != nil {
+			out = append(out, *sl.Entrant.Name)
+		}
+	}
+	return out
+}
+
+// Offline: a report advances both players at once (winner to the next
+// winners set, loser through two bye sets into losers), and a lagging poll
+// does not take them out again.
+func TestReportAdvancesBracketOffline(t *testing.T) {
+	e := setup(t)
+	e.fake.down = true
+	ctx := context.Background()
+	if _, err := e.svc.Do(ctx, to, Request{Kind: KindReport, GroupID: "g1", Identifier: "A",
+		Report: &ReportPayload{WinnerID: gryphon, Scores: map[string]int{gryphon: 2, rat: 0}}}); err != nil {
+		t.Fatal(err)
+	}
+	check := func(when string) {
+		t.Helper()
+		if n := names(e.state(t, "C")); len(n) != 2 || n[1] != "Gryphon" {
+			t.Fatalf("%s: winners semi C has %v, want Fox vs Gryphon", when, n)
+		}
+		if n := names(e.state(t, "H")); len(n) != 1 || n[0] != "Rat" {
+			t.Fatalf("%s: losers quarter H has %v, want Rat", when, n)
+		}
+		for _, bye := range []string{"S", "V"} {
+			if s := e.state(t, bye); deref(s.State) != startgg.SetStateCompleted {
+				t.Fatalf("%s: bye set %s not completed", when, bye)
+			}
+		}
+	}
+	check("after report")
+
+	// start.gg lags: a poll still shows the whole group untouched.
+	if err := e.poll.StoreSets(ctx, "g1", e.sets); err != nil {
+		t.Fatal(err)
+	}
+	check("after stale poll")
+
+	// Reset A: everything that followed is cleared again.
+	if _, err := e.svc.Do(ctx, to, Request{Kind: KindReset, GroupID: "g1", Identifier: "A"}); err != nil {
+		t.Fatal(err)
+	}
+	if n := names(e.state(t, "C")); len(n) != 1 {
+		t.Fatalf("after reset C has %v", n)
+	}
+	if n := names(e.state(t, "H")); len(n) != 0 {
+		t.Fatalf("after reset H has %v", n)
+	}
+}
+
+// A player whose login start.gg refuses must not block the queue; the TO
+// can then send the report with their own login.
+func TestRefusedPlayerLoginDoesNotBlockQueue(t *testing.T) {
+	e := setup(t)
+	e.deny["player"] = true
+	e.fake.mutate = func(op string, s map[string]any) {
+		switch op {
+		case "ReportBracketSet":
+			s["state"], s["winnerId"] = float64(startgg.SetStateCompleted), float64(25484734)
+		case "MarkSetCalled":
+			s["state"] = float64(startgg.SetStateCalled)
+		}
+	}
+	ctx := context.Background()
+	player := Actor{Session: "player", Name: "Gryphon"}
+	rep, err := e.svc.Do(ctx, player, Request{Kind: KindReport, GroupID: "g1", Identifier: "A",
+		Report: &ReportPayload{WinnerID: gryphon}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	call, _ := e.svc.Do(ctx, to, Request{Kind: KindCall, GroupID: "g1", Identifier: "B"})
+	e.drain(t)
+
+	if it, _ := e.store.OutboxByID(ctx, rep.ID); it.Status != store.OutboxFailed {
+		t.Fatalf("player report: %s (%s)", it.Status, it.LastError)
+	}
+	if it, _ := e.store.OutboxByID(ctx, call.ID); it.Status != store.OutboxDone {
+		t.Fatalf("TO call behind it: %s", it.Status)
+	}
+	// The failed report still shows in the bracket.
+	if n := names(e.state(t, "C")); len(n) != 2 {
+		t.Fatalf("local progress lost while failed: C has %v", n)
+	}
+	// A lagging poll does not undo it either.
+	_ = e.poll.StoreSets(ctx, "g1", e.sets)
+	if s := e.state(t, "A"); deref(s.State) != startgg.SetStateCompleted {
+		t.Fatal("poll undid the failed report locally")
+	}
+
+	// TO retries: sent with the TO's login, as a normal report (start.gg
+	// has no result yet).
+	if err := e.svc.Resolve(ctx, to, rep.ID, true); err != nil {
+		t.Fatal(err)
+	}
+	e.drain(t)
+	it, _ := e.store.OutboxByID(ctx, rep.ID)
+	if it.Status != store.OutboxDone || it.ActorName != "Gryphon (approved by TO)" {
+		t.Fatalf("after retry: %s by %q (%s)", it.Status, it.ActorName, it.LastError)
+	}
+	calls := e.fake.callList()
+	if last := calls[len(calls)-1]; last != "ReportBracketSet" {
+		t.Fatalf("retry used %v", calls)
+	}
+}
+
+func TestAssignStation(t *testing.T) {
+	e := setup(t)
+	e.fake.mutate = func(op string, s map[string]any) {
+		if op == "AssignStation" {
+			s["station"] = map[string]any{"id": "77", "number": 3}
+		}
+	}
+	ctx := context.Background()
+	it, err := e.svc.Do(ctx, to, Request{Kind: KindStation, GroupID: "g1", Identifier: "A",
+		Station: &StationPayload{StationID: "77", Number: 3}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if st := e.state(t, "A").Station; st == nil || deref(st.Number) != 3 {
+		t.Fatalf("station not shown locally: %+v", st)
+	}
+	e.drain(t)
+	if cur, _ := e.store.OutboxByID(ctx, it.ID); cur.Status != store.OutboxDone {
+		t.Fatalf("status %s (%s)", cur.Status, cur.LastError)
+	}
+}
+
+// The first call on an unstarted group starts it on start.gg and its sets get
+// real IDs. Later actions of the batch must use those, even while our copy
+// (and start.gg's first reads) still show preview IDs.
+func TestCallsOnUnstartedGroupUseRealIDs(t *testing.T) {
+	e := setup(t)
+	ctx := context.Background()
+	raw, _ := os.ReadFile(fixture)
+	var plain []map[string]any
+	_ = json.Unmarshal(raw, &plain)
+	var preview, real []map[string]any
+	for _, x := range plain[:2] { // A and B: round 1, both players known
+		p := map[string]any{}
+		for k, v := range x {
+			p[k] = v
+		}
+		p["id"] = "preview_9_" + x["identifier"].(string)
+		r := map[string]any{}
+		for k, v := range p {
+			r[k] = v
+		}
+		r["id"] = "900" + x["identifier"].(string)
+		preview, real = append(preview, p), append(real, r)
+		e.fake.current[p["id"].(string)] = p
+		e.fake.current[r["id"].(string)] = r
+	}
+	started, lag := false, 1 // start.gg shows preview IDs once more after starting
+	e.fake.mutate = func(op string, set map[string]any) {
+		if op == "MarkSetCalled" {
+			started = true
+			set["state"] = float64(startgg.SetStateCalled)
+		}
+	}
+	e.fake.custom = func(op string, _ map[string]any) (map[string]any, bool) {
+		if op != "PhaseGroupSets" {
+			return nil, false
+		}
+		nodes := preview
+		if started && lag == 0 {
+			nodes = real
+		} else if started {
+			lag--
+		}
+		return map[string]any{"phaseGroup": map[string]any{"id": "g2", "state": 1, "sets": map[string]any{
+			"pageInfo": map[string]any{"total": len(nodes), "totalPages": 1}, "nodes": nodes,
+		}}}, true
+	}
+	b, _ := json.Marshal(preview)
+	var sets []*startgg.SetFields
+	_ = json.Unmarshal(b, &sets)
+	if err := e.poll.StoreSets(ctx, "g2", sets); err != nil {
+		t.Fatal(err)
+	}
+	for _, id := range []string{"A", "B"} {
+		if _, err := e.svc.Do(ctx, to, Request{Kind: KindCall, GroupID: "g2", Identifier: id}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	e.drain(t)
+	e.fake.mu.Lock()
+	defer e.fake.mu.Unlock()
+	if got := strings.Join(e.fake.setIDs, ","); got != "preview_9_A,900B" {
+		t.Fatalf("mutations went to %s, want preview_9_A,900B", got)
 	}
 }

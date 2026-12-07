@@ -6,10 +6,12 @@ import { LiveService } from '../../core/live.service';
 import { InfoService } from '../../core/info.service';
 import { SessionService } from '../../core/session.service';
 import { Overview, TournamentSummary } from '../../core/models';
+import { SetupCreate, UseSelection } from './create';
+import { TunnelSettings } from './tunnel';
 
 @Component({
   selector: 'app-setup',
-  imports: [FormsModule, DatePipe],
+  imports: [FormsModule, DatePipe, SetupCreate, TunnelSettings],
   templateUrl: './setup.html',
   styleUrl: './setup.scss',
 })
@@ -26,6 +28,7 @@ export class Setup {
   protected readonly selected = signal(new Set<string>());
   protected readonly busy = signal(false);
   protected readonly error = signal('');
+  protected readonly notice = signal('');
 
   protected readonly oauth = signal<{ configured: boolean; clientId: string; redirectUri: string } | null>(null);
   protected clientId = '';
@@ -107,6 +110,20 @@ export class Setup {
     if (!ov) return;
     const ok = await this.post('/api/setup', { tournamentSlug: ov.slug, eventIds: [...this.selected()] });
     if (ok) void this.router.navigateByUrl('/');
+  }
+
+  /** An event or tournament was set up from a template: select and sync it. */
+  protected async onUse(u: UseSelection) {
+    const same = u.slug === this.overview()?.slug;
+    const ids = new Set(same ? this.selected() : []);
+    for (const id of u.eventIds) ids.add(id);
+    this.selected.set(ids);
+    await this.pick(u.slug);
+    const snap = await this.post('/api/setup', { tournamentSlug: u.slug, eventIds: [...ids] });
+    if (snap) {
+      this.notice.set(`Saved: syncing ${ids.size} event${ids.size === 1 ? '' : 's'} of ${this.overview()?.name}.`);
+      void this.loadMine();
+    }
   }
 
   protected isPast(t: TournamentSummary) {

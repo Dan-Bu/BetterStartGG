@@ -12,6 +12,12 @@ query TournamentOverview($slug: String!) {
     owner {
       id
     }
+    stations(page: 1, perPage: 200) {
+      nodes {
+        id
+        number
+      }
+    }
     events {
       id
       slug

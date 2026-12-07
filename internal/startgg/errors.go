@@ -97,6 +97,7 @@ func classifyMessage(msg string) ErrorKind {
 	case strings.Contains(m, "invalid authentication"),
 		strings.Contains(m, "unauthorized"),
 		strings.Contains(m, "not authorized"),
+		strings.Contains(m, "permission"),
 		strings.Contains(m, "token"):
 		return KindAuth
 	case strings.Contains(m, "not found"):

@@ -64,12 +64,17 @@ type Poller struct {
 	store  *store.Store
 	hub    *live.Hub
 
-	mu         sync.Mutex
-	cfg        Config
-	overview   *Overview
-	overviewAt time.Time
-	status     Status
+	mu          sync.Mutex
+	cfg         Config
+	overview    *Overview
+	overviewAt  time.Time
+	roster      roster // entrants of the selected events
+	rosterAt    time.Time
+	rosterTried time.Time
+	dirBuilding bool
+	status      Status
 
+	holds  map[string]time.Time // group ID → ignore polled sets until
 	wake   chan struct{}
 	filter RemoteFilter
 	// hasToken reports whether a start.gg token is available right now
@@ -80,12 +85,13 @@ type Poller struct {
 // New creates a Poller, restoring config and cached overview from the store.
 // client may be nil (no start.gg login yet): the poller then stays idle.
 func New(ctx context.Context, client *startgg.Client, st *store.Store, hub *live.Hub) *Poller {
-	p := &Poller{client: client, store: st, hub: hub, wake: make(chan struct{}, 1)}
+	p := &Poller{client: client, store: st, hub: hub, wake: make(chan struct{}, 1), holds: map[string]time.Time{}}
 	_ = st.JSONSetting(ctx, settingConfig, &p.cfg)
 	var ov Overview
 	if err := st.JSONSetting(ctx, settingOverview, &ov); err == nil {
 		p.overview = &ov
 	}
+	_ = st.JSONSetting(ctx, settingRoster, &p.roster)
 	p.hasToken = func() bool { return client != nil }
 	p.status.Configured = p.cfg.TournamentSlug != ""
 	if p.overview != nil {
@@ -149,6 +155,7 @@ func (p *Poller) Configure(ctx context.Context, cfg Config) (*Overview, error) {
 	p.cfg = cfg
 	p.overview = ov
 	p.overviewAt = time.Now()
+	p.rosterAt = time.Time{} // events may have changed: reload entrants
 	p.status.Configured = true
 	p.mu.Unlock()
 	p.hub.Publish("tournament", p.Snapshot())
@@ -210,6 +217,7 @@ func (p *Poller) cycle(ctx context.Context) time.Duration {
 	p.mu.Lock()
 	cfg := p.cfg
 	needOverview := cfg.TournamentSlug != "" && (p.overview == nil || time.Since(p.overviewAt) > overviewEvery)
+	needRoster := len(cfg.EventIDs) > 0 && time.Since(p.rosterAt) > rosterEvery
 	p.mu.Unlock()
 	if cfg.TournamentSlug == "" {
 		return time.Minute
@@ -224,6 +232,12 @@ func (p *Poller) cycle(ctx context.Context) time.Duration {
 			p.overview, p.overviewAt = ov, time.Now()
 			p.mu.Unlock()
 			p.hub.Publish("tournament", p.Snapshot())
+		}
+	}
+
+	if needRoster {
+		if err := p.loadRoster(startgg.WithPriority(ctx, startgg.PriorityBackground)); err != nil {
+			log.Printf("sync: entrants: %v", err)
 		}
 	}
 
@@ -292,8 +306,37 @@ var setsPerPage = startgg.PerPage(14, 5)
 
 // SyncGroup fetches all sets of a phase group and stores/broadcasts changes.
 func (p *Poller) SyncGroup(ctx context.Context, groupID string, prio startgg.Priority) error {
-	ctx = startgg.WithPriority(ctx, prio)
-	nodes, err := startgg.All(ctx, func(ctx context.Context, page int) ([]*startgg.SetFields, startgg.PageInfo, error) {
+	nodes, err := p.fetchGroup(startgg.WithPriority(ctx, prio), groupID)
+	if err != nil {
+		return err
+	}
+	// start.gg briefly returns no sets right after a group starts (read lag).
+	// Never treat an empty answer as "all sets deleted".
+	if len(nodes) == 0 {
+		return nil
+	}
+	return p.StoreSets(ctx, groupID, nodes)
+}
+
+// SetIDs fetches the current start.gg set IDs of a group by identifier,
+// without storing anything. Used to swap preview IDs for real ones once a
+// group has started.
+func (p *Poller) SetIDs(ctx context.Context, groupID string) (map[string]startgg.ID, error) {
+	nodes, err := p.fetchGroup(ctx, groupID)
+	if err != nil {
+		return nil, err
+	}
+	ids := make(map[string]startgg.ID, len(nodes))
+	for _, n := range nodes {
+		if n.Identifier != nil && n.Id != nil {
+			ids[*n.Identifier] = *n.Id
+		}
+	}
+	return ids, nil
+}
+
+func (p *Poller) fetchGroup(ctx context.Context, groupID string) ([]*startgg.SetFields, error) {
+	return startgg.All(ctx, func(ctx context.Context, page int) ([]*startgg.SetFields, startgg.PageInfo, error) {
 		resp, err := startgg.PhaseGroupSets(ctx, p.client, startgg.ID(groupID), page, setsPerPage, nil)
 		if err != nil {
 			return nil, startgg.PageInfo{}, err
@@ -314,15 +357,6 @@ func (p *Poller) SyncGroup(ctx context.Context, groupID string, prio startgg.Pri
 		}
 		return out, info, nil
 	})
-	if err != nil {
-		return err
-	}
-	// start.gg briefly returns no sets right after a group starts (read lag).
-	// Never treat an empty answer as "all sets deleted".
-	if len(nodes) == 0 {
-		return nil
-	}
-	return p.StoreSets(ctx, groupID, nodes)
 }
 
 // RemoteFilter inspects sets coming from start.gg before they are stored and
@@ -340,6 +374,9 @@ func (p *Poller) SetRemoteFilter(f RemoteFilter) { p.filter = f }
 // StoreSets saves sets polled from start.gg and broadcasts the ones that
 // changed. groupID is used for sets that don't name their group.
 func (p *Poller) StoreSets(ctx context.Context, groupID string, sets []*startgg.SetFields) error {
+	if p.held(groupID) {
+		return nil
+	}
 	rows, err := toRows(groupID, sets)
 	if err != nil {
 		return err
@@ -361,6 +398,10 @@ func (p *Poller) StoreAuthoritative(ctx context.Context, groupID string, sets []
 	rows, err := toRows(groupID, sets)
 	if err != nil {
 		return err
+	}
+	// Other sets in the answer may still have actions of their own waiting.
+	if p.filter != nil {
+		rows = p.filter(ctx, rows)
 	}
 	for _, r := range rows {
 		if err := p.store.PutSet(ctx, r); err != nil {
@@ -462,3 +503,57 @@ func deref[T any](p *T) T {
 	}
 	return *p
 }
+
+// Hold ignores polled sets of a group for d, then fetches it again. Used
+// after changes start.gg applies at once but reads back only after a delay
+// (seeding): the local version shown meanwhile must not be overwritten by
+// the stale one.
+func (p *Poller) Hold(groupID string, d time.Duration) {
+	p.mu.Lock()
+	p.holds[groupID] = time.Now().Add(d)
+	p.mu.Unlock()
+	time.AfterFunc(d+time.Second, func() {
+		ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+		defer cancel()
+		if err := p.SyncGroup(ctx, groupID, startgg.PriorityInteractive); err != nil {
+			log.Printf("sync: refresh after hold: %v", err)
+		}
+	})
+}
+
+func (p *Poller) held(groupID string) bool {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	until, ok := p.holds[groupID]
+	if ok && time.Now().After(until) {
+		delete(p.holds, groupID)
+		return false
+	}
+	return ok
+}
+
+// ReloadOverview fetches the tournament structure now (after the TO changed
+// it, e.g. added a station) and broadcasts it.
+func (p *Poller) ReloadOverview(ctx context.Context) error {
+	p.mu.Lock()
+	slug := p.cfg.TournamentSlug
+	p.mu.Unlock()
+	if slug == "" {
+		return errors.New("no tournament selected")
+	}
+	ov, err := p.LoadTournament(ctx, slug)
+	if err != nil {
+		return err
+	}
+	if err := p.store.SetJSONSetting(ctx, settingOverview, ov); err != nil {
+		return err
+	}
+	p.mu.Lock()
+	p.overview, p.overviewAt = ov, time.Now()
+	p.mu.Unlock()
+	p.hub.Publish("tournament", p.Snapshot())
+	return nil
+}
+
+// WatchedGroups returns the phase groups of the selected events.
+func (p *Poller) WatchedGroups() []string { return p.watchedGroups() }

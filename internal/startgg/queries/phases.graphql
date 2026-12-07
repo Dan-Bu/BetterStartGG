@@ -1,0 +1,15 @@
+# Phases of an event (BetterStartGG can't create events, only their phases).
+
+mutation UpsertPhase($phaseId: ID, $eventId: ID, $name: String, $groupCount: Int, $bracketType: BracketType) {
+  upsertPhase(phaseId: $phaseId, eventId: $eventId, payload: { name: $name, groupCount: $groupCount, bracketType: $bracketType }) {
+    id
+    name
+    bracketType
+    groupCount
+    phaseOrder
+  }
+}
+
+mutation DeletePhase($phaseId: ID!) {
+  deletePhase(phaseId: $phaseId)
+}

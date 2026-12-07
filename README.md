@@ -19,7 +19,14 @@ Every action is written back to start.gg, so the official bracket stays correct.
 | `internal/syncer` | Poller: start.gg → store → devices (stale-read safe) |
 | `internal/actions` | Outbox: call/start/report/DQ/reset applied locally first, sent to start.gg in order, conflicts flagged |
 | `internal/auth` | start.gg OAuth login per device (via the GitHub Pages relay), sessions, TO check |
-| `internal/live` | Server-Sent Events hub (live updates to every device) |
+| `internal/bracket` | Local bracket progression (winners/losers advance, byes, grand final reset), so play continues offline |
+| `internal/seeding` | Seeding before a phase starts: full reorder or swap, applied to the bracket preview at once |
+| `internal/series` | Numbered tournament series ("Weekly #12"): next name, date and template tournament |
+| `internal/syncer` (players) | Known-player directory from the TO's earlier tournaments (start.gg has no user search) |
+| `internal/live` | Event hub: Server-Sent Events on the LAN, long-polling (`/api/updates`) through the tunnel |
+| `internal/ladder` | Ladder: queue, Elo matchmaking, accept window, report/confirm, season and event points |
+| `internal/tunnel` | Cloudflare quick tunnel (`cloudflared`, no account) so players can connect from anywhere |
+| `internal/public` | Marks requests that came through the tunnel (never "the laptop", never TO) |
 | `internal/api` | HTTP API + embedded UI serving |
 | `internal/webdist` | `go:embed` of the built Angular app |
 | `web/` | Angular UI |
@@ -49,4 +56,5 @@ TOs and players log in with their own start.gg account (OAuth). Register an OAut
 redirect URI `https://dan-bu.github.io/BetterStartGG/callback.html`, then enter client ID and secret on the
 setup page (on the laptop) or put `STARTGG_CLIENT_ID` / `STARTGG_CLIENT_SECRET` in `.env`.
 With `STARTGG_TOKEN` set, the laptop itself counts as TO without logging in (development only).
-The TO dashboard is at `/to`.
+The TO dashboard is at `/to`. Players report their own sets at `/report` (QR code on the home page and projector screen);
+reports are sent with the player's own start.gg login. If start.gg refuses it, the TO can retry it with their login.

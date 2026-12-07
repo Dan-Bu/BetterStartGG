@@ -25,9 +25,12 @@ import (
 	"github.com/Dan-Bu/BetterStartGG/internal/actions"
 	"github.com/Dan-Bu/BetterStartGG/internal/api"
 	"github.com/Dan-Bu/BetterStartGG/internal/auth"
+	"github.com/Dan-Bu/BetterStartGG/internal/ladder"
 	"github.com/Dan-Bu/BetterStartGG/internal/live"
+	"github.com/Dan-Bu/BetterStartGG/internal/seeding"
 	"github.com/Dan-Bu/BetterStartGG/internal/store"
 	"github.com/Dan-Bu/BetterStartGG/internal/syncer"
+	"github.com/Dan-Bu/BetterStartGG/internal/tunnel"
 	"github.com/Dan-Bu/BetterStartGG/internal/webdist"
 )
 
@@ -82,6 +85,28 @@ func main() {
 	loadDotEnv(".env")
 	hub := live.NewHub()
 	var poller *syncer.Poller
+
+	// Internet access for players: a Cloudflare quick tunnel to a second,
+	// loopback-only port whose requests are restricted (see api.PublicHandler).
+	publicLn, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		fatal(fmt.Errorf("listen for the tunnel: %w", err))
+	}
+	exeDir := ""
+	if exe, err := os.Executable(); err == nil {
+		exeDir = filepath.Dir(exe)
+	}
+	tun := tunnel.New(tunnel.Options{
+		Target:   "http://" + publicLn.Addr().String(),
+		ToolsDir: filepath.Join(dir, "tools"),
+		ExeDirs:  []string{exeDir},
+		OnChange: func(st tunnel.Status) {
+			hub.Publish("tunnel", st)
+			if st.State == tunnel.StateRunning {
+				fmt.Println("From anywhere:  ", st.URL)
+			}
+		},
+	})
 	authSvc, err := auth.New(ctx, st, auth.Options{
 		DevToken: os.Getenv("STARTGG_TOKEN"),
 		EnvCreds: auth.Credentials{
@@ -90,6 +115,7 @@ func main() {
 		},
 		TournamentSlug: func() string { return poller.Snapshot().Config.TournamentSlug },
 		OnTOLogin:      func() { poller.Wake() },
+		PublicURL:      tun.URL,
 	})
 	if err != nil {
 		fatal(fmt.Errorf("auth: %w", err))
@@ -100,20 +126,46 @@ func main() {
 	go poller.Run(ctx)
 	go actionSvc.Run(ctx)
 
+	ladderSvc, err := ladder.New(ctx, st, hub, ladder.Options{
+		Event: func() (string, string) {
+			snap := poller.Snapshot()
+			name := snap.Config.TournamentSlug
+			if snap.Overview != nil && snap.Overview.Name != nil {
+				name = *snap.Overview.Name
+			}
+			return snap.Config.TournamentSlug, name
+		},
+	})
+	if err != nil {
+		fatal(fmt.Errorf("ladder: %w", err))
+	}
+	go ladderSvc.Run(ctx)
+
 	lanURLs := lanURLs(actualPort)
+	apiSrv := api.New(api.Deps{
+		Info:    api.Info{Version: version, LANURLs: lanURLs},
+		UI:      webdist.FS(),
+		UIBuilt: webdist.Built(),
+		Store:   st,
+		Hub:     hub,
+		Poller:  poller,
+		Auth:    authSvc,
+		Actions: actionSvc,
+		Seeding: seeding.New(st, poller),
+		Ladder:  ladderSvc,
+		Tunnel:  tun,
+		BaseCtx: ctx,
+	})
 	srv := &http.Server{
-		Handler: api.New(api.Deps{
-			Info:    api.Info{Version: version, LANURLs: lanURLs},
-			UI:      webdist.FS(),
-			UIBuilt: webdist.Built(),
-			Store:   st,
-			Hub:     hub,
-			Poller:  poller,
-			Auth:    authSvc,
-			Actions: actionSvc,
-		}),
+		Handler: apiSrv,
 		// Long-lived SSE streams: no write timeout; guard slow headers only.
 		ReadHeaderTimeout: 10 * time.Second,
+	}
+	publicSrv := &http.Server{
+		Handler:           apiSrv.PublicHandler(),
+		ReadHeaderTimeout: 10 * time.Second,
+		ReadTimeout:       30 * time.Second,
+		WriteTimeout:      60 * time.Second, // long-polls answer within 25 s
 	}
 
 	local := fmt.Sprintf("http://localhost:%d", actualPort)
@@ -133,6 +185,17 @@ func main() {
 			fatal(err)
 		}
 	}()
+	go func() {
+		if err := publicSrv.Serve(publicLn); err != nil && !errors.Is(err, http.ErrServerClosed) {
+			log.Printf("tunnel port: %v", err)
+		}
+	}()
+	tun.CleanupStale() // a cloudflared from a run that was killed
+	var tunnelOn bool
+	if err := st.JSONSetting(ctx, api.SettingTunnel, &tunnelOn); err == nil && tunnelOn {
+		fmt.Println("Starting internet access for players (Cloudflare tunnel)…")
+		tun.SetEnabled(ctx, true)
+	}
 	if !*noBrowser {
 		openBrowser(local)
 	}
@@ -140,6 +203,8 @@ func main() {
 	<-ctx.Done()
 	shutdown, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
+	tun.SetEnabled(context.Background(), false)
+	_ = publicSrv.Shutdown(shutdown)
 	_ = srv.Shutdown(shutdown)
 }
 

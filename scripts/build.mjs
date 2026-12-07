@@ -64,21 +64,106 @@ for (const t of selected) {
 writeFileSync(
   join(outDir, 'README.txt'),
   `BetterStartGG ${version}
+==========================================================================
 
-Copy this whole folder onto a USB stick. At the venue:
+A faster way to run your start.gg brackets at the venue. Everything you
+do here is sent to start.gg, so the official bracket page and the
+start.gg app stay correct.
 
+Copy this whole folder onto a USB stick.
+
+
+START IT
+--------
   Windows : double-click BetterStartGG-windows.exe
-            (allow access for "Private networks" when Windows Firewall asks,
-             so phones on the venue Wi-Fi can connect)
+            When Windows Firewall asks, allow "Private networks", so phones
+            and screens on the venue Wi-Fi can connect.
   macOS   : right-click BetterStartGG-macos-apple (Apple chip) or
-            BetterStartGG-macos-intel → Open → Open (first time only)
+            BetterStartGG-macos-intel, choose Open, then Open again
+            (first time only; the app is not signed).
   Linux   : run ./BetterStartGG-linux
 
-Your browser opens automatically. Data (login sessions, cached brackets,
-reports waiting to be sent) is kept in the "data" folder here.
+Your browser opens automatically. Keep the black window open while the
+event runs; closing it stops BetterStartGG.
 
-Treat the stick like a key: the data folder holds start.gg login tokens.
-If you lose it, revoke the app's access in your start.gg settings.
+
+FIRST TIME ONLY: connect to start.gg
+------------------------------------
+1. On start.gg, open your profile -> Developer settings -> OAuth apps and
+   create an app. Redirect URI:
+     https://dan-bu.github.io/BetterStartGG/callback.html
+2. In BetterStartGG open "Tournament setup", expand "start.gg OAuth app"
+   and paste the client ID and secret. They stay in the data folder.
+
+
+BEFORE THE EVENT
+----------------
+1. Tournament setup -> "Log in with start.gg as TO".
+2. Pick your tournament and the events to run, then "Save and start syncing".
+3. Seeding (before brackets start): open an event -> "Seeding list", or drag
+   players onto each other in the bracket.
+4. TO dashboard (/to) -> Stations tab -> add your setups.
+5. Players join themselves: the QR code on the home page -> log in -> Join.
+   Or add them on the seeding list: search players from your earlier
+   tournaments, or paste their start.gg profile link.
+6. Seeding done: "Start bracket" (event page or seeding list). The first
+   matches are called onto free stations.
+
+New event: Tournament setup -> "Add an event". Create it on start.gg (the
+name is copied for you); BetterStartGG finds it and adds the brackets.
+Next weekly: Tournament setup -> "Next tournament in a series" suggests
+the next name ("Weekly #13") and date. Create it on start.gg, then
+BetterStartGG copies events' brackets and stations from the last one.
+
+
+DURING THE EVENT
+----------------
+- TO dashboard (/to): Call (puts the set on the next free station), Start,
+  Report, Reset. Search players with "/".
+- Projector: "Projector mode" on the home page, F for fullscreen.
+- Players: they scan the QR code on the home page or projector, log in
+  with their own start.gg account and report their own sets.
+
+LADDER (optional)
+----------------
+Ladders (home page, on the laptop) -> create one per game: best of 5 by
+default, and a mode:
+  Season           one rating per player until you end the season
+  Season of events fresh ratings each event; press "Award points" at the
+                   end of the night, points add up over the season
+  Event only       fresh ratings each event, nothing kept
+Open the queue. Players open /ladder (QR code on the projector), log in,
+tap Queue; when a match is found their phone rings and both have 30
+seconds to accept. One player reports the score, the other confirms
+(or it counts by itself after 3 minutes). Disputes show up on the
+Ladders page for you to decide. The projector lists ladder matches in
+their own column.
+
+
+PLAYERS FROM ANYWHERE (optional)
+--------------------------------
+Tournament setup -> "Players from anywhere" -> On. BetterStartGG starts a
+free Cloudflare tunnel (no account; the first time it downloads
+Cloudflare's cloudflared, about 40 MB, into the data folder) and shows
+an https address and QR code on the home page and projector. Players
+can then report and play the ladder over mobile data. TO tools stay on
+the venue Wi-Fi. The address changes on every start; it stays on until
+you switch it off.
+
+
+No internet? Keep going. Results are saved here, the bracket advances,
+and everything is sent to start.gg in order once the internet is back.
+The dot top right is green when start.gg is reachable; the "Sync" panel
+on the TO dashboard shows what is still waiting. If start.gg disagrees
+with a result (e.g. someone reported differently in the start.gg app),
+it appears there for you to decide.
+
+
+SAFETY
+------
+Treat the stick like a key: the "data" folder holds start.gg logins.
+If you lose it, remove the app under start.gg -> Developer settings, and
+everyone's logins from this stick stop working.
 `,
 );
 console.log(`\nDone: ${outDir}`);

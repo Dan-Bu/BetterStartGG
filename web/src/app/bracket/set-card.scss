@@ -94,3 +94,14 @@
 .done {
   opacity: 0.85;
 }
+
+.row.draggable {
+  cursor: grab;
+  &:hover .name {
+    text-decoration: underline dotted;
+  }
+}
+
+.row.drop {
+  background: color-mix(in srgb, var(--accent) 30%, var(--surface));
+}

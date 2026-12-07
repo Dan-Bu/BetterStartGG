@@ -1,0 +1,56 @@
+# Registration: start.gg's API only registers with a token made for one user
+# (verified 2026-12-07: works for the token's user even while registration is
+# closed; registering someone already in returns their participant).
+mutation GenerateRegistrationToken($eventIds: [ID], $userId: ID!) {
+  generateRegistrationToken(registration: { eventIds: $eventIds }, userId: $userId)
+}
+
+mutation RegisterForTournament($eventIds: [ID], $token: String) {
+  registerForTournament(registration: { eventIds: $eventIds }, registrationToken: $token) {
+    id
+    gamerTag
+    user {
+      id
+    }
+    entrants {
+      id
+      event {
+        id
+      }
+    }
+  }
+}
+
+# A profile link (start.gg/user/abc123) → the user behind it.
+query UserBySlug($slug: String) {
+  user(slug: $slug) {
+    id
+    slug
+    player {
+      gamerTag
+      prefix
+    }
+  }
+}
+
+# Past tournaments' entrants, for the known-player directory.
+query TournamentPlayers($slug: String, $page: Int!, $perPage: Int!) {
+  tournament(slug: $slug) {
+    id
+    startAt
+    participants(query: { page: $page, perPage: $perPage }) {
+      pageInfo {
+        total
+        totalPages
+      }
+      nodes {
+        gamerTag
+        prefix
+        user {
+          id
+          slug
+        }
+      }
+    }
+  }
+}

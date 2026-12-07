@@ -1,4 +1,4 @@
-import { Component, computed, input } from '@angular/core';
+import { Component, computed, input, output } from '@angular/core';
 import { SetData } from '../core/models';
 import { SetCard } from './set-card';
 import { TREE, layoutByRound, layoutTree } from './layout';
@@ -12,6 +12,9 @@ import { TREE, layoutByRound, layoutTree } from './layout';
 export class Bracket {
   readonly sets = input.required<SetData[]>();
   readonly bracketType = input<string | null>(null);
+  /** Allow dragging first-round players onto each other (before the phase starts). */
+  readonly seedEdit = input(false);
+  readonly seedSwap = output<{ from: string; to: string }>();
 
   protected readonly tree = TREE;
   /** CSS variables so set cards render at exactly the size the layout assumes. */

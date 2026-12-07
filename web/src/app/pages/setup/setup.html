@@ -112,4 +112,11 @@
   @if (error()) {
     <p class="error">{{ error() }}</p>
   }
+  @if (notice()) {
+    <p class="ok">{{ notice() }}</p>
+  }
+
+  <app-setup-create [overview]="overview()" (use)="onUse($event)" />
+
+  <app-tunnel-settings />
 }

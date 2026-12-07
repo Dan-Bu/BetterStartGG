@@ -95,6 +95,90 @@ var migrations = []string{
 		action TEXT    NOT NULL,
 		detail TEXT    NOT NULL
 	);`,
+	// 3: ladder (local matchmaking with Elo)
+	`CREATE TABLE ladders (
+		id         INTEGER PRIMARY KEY AUTOINCREMENT,
+		archived   INTEGER NOT NULL DEFAULT 0,
+		data       TEXT    NOT NULL -- JSON of ladder.Ladder
+	);
+	CREATE TABLE ladder_ratings (
+		ladder_id INTEGER NOT NULL,
+		season    INTEGER NOT NULL,
+		scope     TEXT    NOT NULL, -- '' (whole season) or the tournament
+		user_id   TEXT    NOT NULL,
+		tag       TEXT    NOT NULL,
+		rating    REAL    NOT NULL,
+		wins      INTEGER NOT NULL,
+		losses    INTEGER NOT NULL,
+		last_at   INTEGER NOT NULL,
+		PRIMARY KEY (ladder_id, season, scope, user_id)
+	);
+	CREATE TABLE ladder_matches (
+		id        INTEGER PRIMARY KEY AUTOINCREMENT,
+		ladder_id INTEGER NOT NULL,
+		state     TEXT    NOT NULL,
+		data      TEXT    NOT NULL -- JSON of ladder.Match
+	);
+	CREATE INDEX ladder_matches_state ON ladder_matches(state);
+	CREATE INDEX ladder_matches_ladder ON ladder_matches(ladder_id, id);
+	CREATE TABLE ladder_points (
+		ladder_id INTEGER NOT NULL,
+		season    INTEGER NOT NULL,
+		scope     TEXT    NOT NULL,
+		user_id   TEXT    NOT NULL,
+		tag       TEXT    NOT NULL,
+		place     INTEGER NOT NULL,
+		points    INTEGER NOT NULL,
+		PRIMARY KEY (ladder_id, season, scope, user_id)
+	);
+	CREATE TABLE ladder_finished (
+		ladder_id   INTEGER NOT NULL,
+		season      INTEGER NOT NULL,
+		scope       TEXT    NOT NULL,
+		finished_at INTEGER NOT NULL,
+		PRIMARY KEY (ladder_id, season, scope)
+	);`,
+	// 4: named seasons for season_events ladders. Each ladder event is booked
+	// into one season; points of earlier versions move into a season named
+	// after their ladder.
+	`CREATE TABLE ladder_seasons (
+		id         INTEGER PRIMARY KEY AUTOINCREMENT,
+		name       TEXT    NOT NULL,
+		created_at INTEGER NOT NULL,
+		archived   INTEGER NOT NULL DEFAULT 0,
+		old_ladder INTEGER, -- migrated from (ladder, season number)
+		old_season INTEGER
+	);
+	INSERT INTO ladder_seasons(name, created_at, old_ladder, old_season)
+		SELECT COALESCE(json_extract(l.data, '$.name'), 'Ladder') || ' season ' || p.season, CAST(strftime('%s', 'now') AS INTEGER),
+		       p.ladder_id, p.season
+		FROM (SELECT ladder_id, season FROM ladder_points UNION SELECT ladder_id, season FROM ladder_finished) p
+		LEFT JOIN ladders l ON l.id = p.ladder_id;
+	CREATE TABLE ladder_event_points (
+		season_id INTEGER NOT NULL,
+		ladder_id INTEGER NOT NULL,
+		scope     TEXT    NOT NULL,
+		user_id   TEXT    NOT NULL,
+		tag       TEXT    NOT NULL,
+		place     INTEGER NOT NULL,
+		points    INTEGER NOT NULL,
+		PRIMARY KEY (season_id, ladder_id, scope, user_id)
+	);
+	INSERT INTO ladder_event_points
+		SELECT s.id, p.ladder_id, p.scope, p.user_id, p.tag, p.place, p.points
+		FROM ladder_points p JOIN ladder_seasons s ON s.old_ladder = p.ladder_id AND s.old_season = p.season;
+	CREATE TABLE ladder_events_booked (
+		ladder_id   INTEGER NOT NULL,
+		scope       TEXT    NOT NULL,
+		season_id   INTEGER NOT NULL,
+		finished_at INTEGER NOT NULL,
+		PRIMARY KEY (ladder_id, scope) -- one ladder event counts for one season
+	);
+	INSERT OR REPLACE INTO ladder_events_booked
+		SELECT f.ladder_id, f.scope, s.id, f.finished_at
+		FROM ladder_finished f JOIN ladder_seasons s ON s.old_ladder = f.ladder_id AND s.old_season = f.season;
+	DROP TABLE ladder_points;
+	DROP TABLE ladder_finished;`,
 }
 
 func (s *Store) migrate(ctx context.Context) error {

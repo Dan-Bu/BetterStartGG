@@ -1,0 +1,28 @@
+# Entrants of an event with the start.gg user behind each participant, so a
+# player who logs in can be matched to their entrant (and only report their
+# own sets). Cost per node: entrant + participants (1-2) × (participant + user + player) ≈ 7.
+query EventEntrants($eventId: ID!, $page: Int!, $perPage: Int!) {
+  event(id: $eventId) {
+    id
+    entrants(query: { page: $page, perPage: $perPage }) {
+      pageInfo {
+        total
+        totalPages
+      }
+      nodes {
+        id
+        name
+        participants {
+          id
+          user {
+            id
+          }
+          player {
+            id
+            gamerTag
+          }
+        }
+      }
+    }
+  }
+}

@@ -9,7 +9,9 @@ import (
 
 	"github.com/Dan-Bu/BetterStartGG/internal/actions"
 	"github.com/Dan-Bu/BetterStartGG/internal/auth"
+	"github.com/Dan-Bu/BetterStartGG/internal/public"
 	"github.com/Dan-Bu/BetterStartGG/internal/store"
+	"github.com/Dan-Bu/BetterStartGG/internal/syncer"
 )
 
 type identityKey struct{}
@@ -19,10 +21,22 @@ func identityOf(r *http.Request) auth.Identity {
 	return id
 }
 
+// loggedIn requires any start.gg login (players report their own sets).
+func (s *Server) loggedIn(h http.HandlerFunc) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		id, ok := s.identify(r)
+		if !ok {
+			writeError(w, http.StatusUnauthorized, "log in with start.gg first")
+			return
+		}
+		h(w, r.WithContext(context.WithValue(r.Context(), identityKey{}, id)))
+	})
+}
+
 // toOnly requires a logged-in TO (or the developer token on the laptop).
 func (s *Server) toOnly(h http.HandlerFunc) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		id, ok := s.Auth.Identify(r)
+		id, ok := s.identify(r)
 		if !ok {
 			writeError(w, http.StatusUnauthorized, "log in with start.gg first")
 			return
@@ -46,15 +60,39 @@ func (s *Server) toOrLocal(h http.HandlerFunc) http.Handler {
 	})
 }
 
+// identify is Auth.Identify, but requests through the internet tunnel never
+// act as TO (TO tools stay on the venue network).
+func (s *Server) identify(r *http.Request) (auth.Identity, bool) {
+	id, ok := s.Auth.Identify(r)
+	if ok && public.Is(r) {
+		if id.Dev {
+			return auth.Identity{}, false
+		}
+		id.IsTO = false
+	}
+	return id, ok
+}
+
 // me tells the UI who is logged in on this device.
 func (s *Server) me(w http.ResponseWriter, r *http.Request) {
-	id, ok := s.Auth.Identify(r)
+	id, ok := s.identify(r)
+	loggedIn := ok && !id.Dev
+	entrants := []syncer.Entrant{}
+	if loggedIn {
+		if es := s.Poller.EntrantsOfUser(id.UserID); len(es) > 0 {
+			entrants = es
+		} else {
+			s.Poller.RefreshRosterSoon() // maybe registered late
+		}
+	}
 	writeJSON(w, http.StatusOK, struct {
 		LoggedIn        bool `json:"loggedIn"` // start.gg login on this device (not the dev token)
 		LoginConfigured bool `json:"loginConfigured"`
 		IsLocal         bool `json:"isLocal"`
 		auth.Identity
-	}{ok && !id.Dev, s.Auth.Configured(r.Context()), isLoopback(r), id})
+		// Entrants this user plays as in the selected events.
+		Entrants []syncer.Entrant `json:"entrants"`
+	}{loggedIn, s.Auth.Configured(r.Context()), isLoopback(r), id, entrants})
 }
 
 func (s *Server) oauthGet(w http.ResponseWriter, r *http.Request) {
@@ -89,6 +127,21 @@ func (s *Server) doAction(w http.ResponseWriter, r *http.Request) {
 	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
 		writeError(w, http.StatusBadRequest, "invalid JSON")
 		return
+	}
+	if id := identityOf(r); !id.IsTO {
+		// Players may only report sets they play in.
+		if req.Kind != actions.KindReport || (req.Report != nil && req.Report.Force) {
+			writeError(w, http.StatusForbidden, "players can only report results")
+			return
+		}
+		var mine []string
+		for _, e := range s.Poller.EntrantsOfUser(id.UserID) {
+			mine = append(mine, e.EntrantID)
+		}
+		if !s.Actions.Involves(r.Context(), req.GroupID, req.Identifier, mine) {
+			writeError(w, http.StatusForbidden, "you can only report your own sets")
+			return
+		}
 	}
 	it, err := s.Actions.Do(r.Context(), actor(r), req)
 	if errors.Is(err, actions.ErrInvalid) {

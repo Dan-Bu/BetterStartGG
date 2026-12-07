@@ -12,7 +12,9 @@
         "pattern": "$tsc",
         "background": {
           "activeBegins": true,
-          "beginsPattern": { "regexp": "(.*?)" },
+          // Only a (re)build start may mark the task busy again: ng serve keeps
+          // printing (watch mode, vite) after "bundle generation complete".
+          "beginsPattern": { "regexp": "Building\\.\\.\\.|Changes detected" },
           "endsPattern": { "regexp": "bundle generation (complete|failed)" }
         }
       }

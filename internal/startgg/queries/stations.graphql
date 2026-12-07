@@ -1,0 +1,12 @@
+# Stations (setups) of the tournament. Listing comes with TournamentOverview.
+
+mutation UpsertStation($stationId: ID, $tournamentId: ID, $number: Int!) {
+  upsertStation(stationId: $stationId, tournamentId: $tournamentId, fields: { number: $number }) {
+    id
+    number
+  }
+}
+
+mutation DeleteStation($stationId: ID!) {
+  deleteStation(stationId: $stationId)
+}

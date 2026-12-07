@@ -4,6 +4,9 @@
     @for (e of live.events(); track e.id) {
       <a [routerLink]="['/event', e.id]" routerLinkActive="active">{{ e.name }}</a>
     }
+    @if (live.ladder()?.ladders?.length) {
+      <a routerLink="/ladder" routerLinkActive="active">Ladder</a>
+    }
   </nav>
   <span class="right">
     @if (session.me(); as me) {

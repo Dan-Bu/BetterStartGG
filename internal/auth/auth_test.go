@@ -12,6 +12,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/Dan-Bu/BetterStartGG/internal/public"
 	"github.com/Dan-Bu/BetterStartGG/internal/store"
 )
 
@@ -181,7 +182,8 @@ func TestRequestOriginAndNext(t *testing.T) {
 	} {
 		r := httptest.NewRequest("GET", "http://x/", nil)
 		r.Host = host
-		if _, got := requestOrigin(r); got != ok {
+		svc := &Service{opts: Options{PublicURL: func() string { return "" }}}
+		if _, got := svc.requestOrigin(r); got != ok {
 			t.Errorf("%s: got %v", host, got)
 		}
 	}
@@ -189,6 +191,75 @@ func TestRequestOriginAndNext(t *testing.T) {
 		if got := safeNext(in); got != want {
 			t.Errorf("safeNext(%q) = %q", in, got)
 		}
+	}
+}
+
+// Through the internet tunnel: the login returns to the tunnel URL whatever
+// Host the request claims, cookies are Secure, and TO login is refused.
+func TestLoginThroughTunnel(t *testing.T) {
+	s, _ := newTest(t, "tournament/x", `[{"id":42}]`)
+	tunnelURL := "https://calm-otter-42.trycloudflare.com"
+	s.opts.PublicURL = func() string { return tunnelURL }
+	pub := func(target string) *http.Request {
+		r := httptest.NewRequest("GET", target, nil)
+		r.Host = "192.168.1.20:8420" // a forged Host must not matter
+		r.RemoteAddr = "203.0.113.9:0"
+		return r.WithContext(public.With(r.Context()))
+	}
+
+	rec := httptest.NewRecorder()
+	s.Login(rec, pub("/auth/login?role=to"))
+	if rec.Code != http.StatusForbidden {
+		t.Fatalf("TO login through tunnel: %d", rec.Code)
+	}
+
+	rec = httptest.NewRecorder()
+	s.Login(rec, pub("/auth/login?role=player&next=/ladder"))
+	if rec.Code != http.StatusFound {
+		t.Fatalf("player login: %d %s", rec.Code, rec.Body)
+	}
+	loc, _ := url.Parse(rec.Header().Get("Location"))
+	state := loc.Query().Get("state")
+	payload, _, _ := strings.Cut(state, ".")
+	raw, _ := base64Decode(payload)
+	if !strings.Contains(string(raw), `"o":"`+tunnelURL+`"`) {
+		t.Fatalf("state origin: %s", raw)
+	}
+	cb := pub("/auth/callback?code=good&state=" + url.QueryEscape(state))
+	for _, c := range rec.Result().Cookies() {
+		if !c.Secure {
+			t.Errorf("cookie %s not Secure", c.Name)
+		}
+		cb.AddCookie(c)
+	}
+	out := httptest.NewRecorder()
+	s.Callback(out, cb)
+	if out.Code != http.StatusFound || out.Header().Get("Location") != "/ladder" {
+		t.Fatalf("callback: %d %s", out.Code, out.Body)
+	}
+	for _, c := range out.Result().Cookies() {
+		if c.Name == SessionCookie && !c.Secure {
+			t.Error("session cookie not Secure")
+		}
+	}
+	if id := identifyWith(s, out); id.IsTO || id.UserID != "42" {
+		t.Fatalf("identity %+v", id)
+	}
+
+	// Tunnel restarted with a new address: the old login can't finish.
+	s.opts.PublicURL = func() string { return "https://other-1.trycloudflare.com" }
+	rec = httptest.NewRecorder()
+	s.Login(rec, pub("/auth/login?role=player"))
+	loc, _ = url.Parse(rec.Header().Get("Location"))
+	cb = pub("/auth/callback?code=good&state=" + url.QueryEscape(loc.Query().Get("state")))
+	for _, c := range rec.Result().Cookies() {
+		cb.AddCookie(c)
+	}
+	s.opts.PublicURL = func() string { return tunnelURL }
+	out = httptest.NewRecorder()
+	s.Callback(out, cb)
+	if out.Code != http.StatusBadRequest {
+		t.Fatalf("callback to a different tunnel: %d", out.Code)
 	}
 }
 

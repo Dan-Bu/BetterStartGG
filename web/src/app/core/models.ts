@@ -76,6 +76,12 @@ export interface Overview {
   endAt: number | null;
   timezone: string | null;
   events: EventInfo[] | null;
+  stations: { nodes: StationInfo[] | null } | null;
+}
+
+export interface StationInfo {
+  id: ID;
+  number: number | null;
 }
 
 export interface SyncConfig {
@@ -104,7 +110,105 @@ export interface ServerInfo {
   version: string;
   lanUrls: string[];
   isLocal: boolean;
+  /** This browser came through the internet tunnel. */
+  isPublic?: boolean;
+  /** Internet address while the tunnel runs. */
+  publicUrl?: string;
 }
+
+/** Internet access for players (Cloudflare quick tunnel). */
+export interface TunnelStatus {
+  enabled: boolean;
+  state: 'off' | 'downloading' | 'starting' | 'running' | 'error';
+  url?: string;
+  error?: string;
+}
+
+export type LadderMode = 'season' | 'season_events' | 'event';
+export type LadderMatchState = 'accept' | 'playing' | 'reported' | 'disputed' | 'done' | 'cancelled';
+
+export interface LadderPlayer {
+  userId: string;
+  tag: string;
+  /** Rating before the match. */
+  rating: number;
+}
+
+export interface LadderMatch {
+  id: number;
+  ladderId: number;
+  season: number;
+  scope: string;
+  bestOf: number;
+  players: [LadderPlayer, LadderPlayer];
+  state: LadderMatchState;
+  createdAt: number;
+  /** Unix ms. */
+  acceptBy?: number;
+  accepted: [boolean, boolean];
+  reportedBy?: string;
+  /** Games won by player 1 and 2. */
+  score: [number, number];
+  confirmBy?: number;
+  winner: number;
+  delta?: number;
+  finishedAt?: number;
+  note?: string;
+}
+
+export interface LadderStanding {
+  place: number;
+  userId: string;
+  tag: string;
+  rating: number;
+  wins: number;
+  losses: number;
+}
+
+export interface LadderPoints {
+  place: number;
+  userId: string;
+  tag: string;
+  points: number;
+  events: number;
+  best: number;
+}
+
+export interface LadderView {
+  id: number;
+  name: string;
+  game: string;
+  mode: LadderMode;
+  bestOf: number;
+  points: number[];
+  participation: number;
+  season: number;
+  open: boolean;
+  scope: string;
+  eventName?: string;
+  eventFinished: boolean;
+  queue: { userId: string; tag: string; since: number }[];
+  standings: LadderStanding[];
+  seasonPoints?: LadderPoints[];
+}
+
+export interface LadderState {
+  /** Server time (Unix ms) when this state was made. */
+  now: number;
+  ladders: LadderView[];
+  matches: LadderMatch[];
+  recent: LadderMatch[];
+}
+
+export const LADDER_MODES: { mode: LadderMode; label: string; hint: string }[] = [
+  { mode: 'season', label: 'Season', hint: 'One rating per player until you end the season.' },
+  {
+    mode: 'season_events',
+    label: 'Season of events',
+    hint: 'Fresh ratings every event; ladder places give points that add up over the season.',
+  },
+  { mode: 'event', label: 'Event only', hint: 'Fresh ratings every event; nothing is kept.' },
+];
 
 export interface SetsEvent {
   groupId: string;
@@ -133,9 +237,11 @@ export interface Me {
   name?: string;
   isTO?: boolean;
   dev?: boolean;
+  /** Entrants this user plays as in the selected events. */
+  entrants: { eventId: string; entrantId: string; name: string }[];
 }
 
-export type ActionKind = 'call' | 'start' | 'report' | 'reset';
+export type ActionKind = 'call' | 'start' | 'report' | 'reset' | 'station';
 
 export interface ReportPayload {
   winnerId: string;
@@ -150,6 +256,7 @@ export interface ActionRequest {
   groupId: string;
   identifier: string;
   report?: ReportPayload;
+  station?: { stationId: string; number: number };
 }
 
 export type OutboxStatus = 'pending' | 'done' | 'conflict' | 'failed' | 'cancelled';
@@ -183,4 +290,20 @@ export interface AuditEntry {
   device: string;
   action: string;
   detail: Record<string, unknown> | null;
+}
+
+export interface Seed {
+  id: ID;
+  seedNum: number;
+  groupSeedNum: number;
+  groupId: string;
+  entrantId: string;
+  name: string;
+}
+
+export interface PhaseSeeds {
+  phaseId: string;
+  /** False once the phase has started (start.gg refuses changes then). */
+  editable: boolean;
+  seeds: Seed[];
 }

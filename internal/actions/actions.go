@@ -16,8 +16,10 @@ import (
 	"fmt"
 	"log"
 	"strconv"
+	"sync"
 	"time"
 
+	"github.com/Dan-Bu/BetterStartGG/internal/bracket"
 	"github.com/Dan-Bu/BetterStartGG/internal/live"
 	"github.com/Dan-Bu/BetterStartGG/internal/startgg"
 	"github.com/Dan-Bu/BetterStartGG/internal/store"
@@ -30,14 +32,23 @@ const (
 	KindStart  = "start"
 	KindReport = "report"
 	KindReset  = "reset"
+	// KindStation assigns the set to a station (setup).
+	KindStation = "station"
 )
 
 // Request is what a device asks for.
 type Request struct {
-	Kind       string         `json:"kind"`
-	GroupID    string         `json:"groupId"`
-	Identifier string         `json:"identifier"`
-	Report     *ReportPayload `json:"report,omitempty"`
+	Kind       string          `json:"kind"`
+	GroupID    string          `json:"groupId"`
+	Identifier string          `json:"identifier"`
+	Report     *ReportPayload  `json:"report,omitempty"`
+	Station    *StationPayload `json:"station,omitempty"`
+}
+
+// StationPayload names the station a set is assigned to.
+type StationPayload struct {
+	StationID string `json:"stationId"`
+	Number    int    `json:"number"`
 }
 
 // ReportPayload is the result of a set.
@@ -71,11 +82,27 @@ type Service struct {
 	hub       *live.Hub
 	clientFor ClientFor
 	wake      chan struct{}
+
+	mu      sync.Mutex
+	started map[string]time.Time // groups this outbox started (first action on preview sets)
+	realIDs map[string]groupIDs  // recently fetched set IDs of started groups
 }
+
+type groupIDs struct {
+	ids map[string]startgg.ID // identifier → real set ID
+	at  time.Time
+}
+
+// errGroupStarting: we started the group, but start.gg does not show its real
+// sets yet. The action stays first in line and is tried again shortly.
+var errGroupStarting = errors.New("waiting for start.gg to create the bracket's sets")
 
 // New creates the service and hooks it into the poller.
 func New(st *store.Store, p *syncer.Poller, hub *live.Hub, clientFor ClientFor) *Service {
-	s := &Service{store: st, poller: p, hub: hub, clientFor: clientFor, wake: make(chan struct{}, 1)}
+	s := &Service{
+		store: st, poller: p, hub: hub, clientFor: clientFor, wake: make(chan struct{}, 1),
+		started: map[string]time.Time{}, realIDs: map[string]groupIDs{},
+	}
 	p.SetRemoteFilter(s.filterRemote)
 	return s
 }
@@ -93,9 +120,12 @@ func (s *Service) Do(ctx context.Context, actor Actor, req Request) (store.Outbo
 	if err := validate(&set, req); err != nil {
 		return store.OutboxItem{}, err
 	}
-	payload, _ := json.Marshal(req.Report)
-	if req.Report == nil {
-		payload = []byte("{}")
+	payload := []byte("{}")
+	switch {
+	case req.Report != nil:
+		payload, _ = json.Marshal(req.Report)
+	case req.Station != nil:
+		payload, _ = json.Marshal(req.Station)
 	}
 
 	apply(&set, req)
@@ -106,6 +136,12 @@ func (s *Service) Do(ctx context.Context, actor Actor, req Request) (store.Outbo
 	local := row
 	local.State = deref(set.State)
 	local.Data = data
+	// Advance the bracket locally: the next sets get their players now,
+	// even while start.gg is unreachable.
+	rows, err := s.progress(ctx, req.GroupID, []store.SetRow{local})
+	if err != nil {
+		return store.OutboxItem{}, err
+	}
 
 	item := store.OutboxItem{
 		Kind:         req.Kind,
@@ -117,14 +153,14 @@ func (s *Service) Do(ctx context.Context, actor Actor, req Request) (store.Outbo
 		BaseState:    row.State,
 		BaseWinner:   winnerOf(row.Data),
 	}
-	item, err = s.store.Enqueue(ctx, item, local)
+	item, err = s.store.Enqueue(ctx, item, rows...)
 	if err != nil {
 		return item, err
 	}
 	_ = s.store.Audit(ctx, actor.Name, actor.Device, req.Kind, map[string]any{
 		"outboxId": item.ID, "groupId": req.GroupID, "set": req.Identifier, "report": req.Report,
 	})
-	s.poller.PublishSets([]store.SetRow{local})
+	s.poller.PublishSets(rows)
 	s.publishOutbox(ctx)
 	s.Wake()
 	return item, nil
@@ -141,6 +177,14 @@ func (s *Service) Resolve(ctx context.Context, actor Actor, id int64, keep bool)
 		return fmt.Errorf("%w: action %d is %s", ErrInvalid, id, it.Status)
 	}
 	if keep {
+		if it.ActorSession != actor.Session {
+			// Retried by a TO: send it with the TO's login (a player's may
+			// lack the rights that made it fail).
+			name := fmt.Sprintf("%s (approved by %s)", it.ActorName, actor.Name)
+			if err := s.store.SetOutboxActor(ctx, id, actor.Session, name); err != nil {
+				return err
+			}
+		}
 		if it.Kind == KindReport {
 			var rp ReportPayload
 			_ = json.Unmarshal(it.Payload, &rp)
@@ -210,6 +254,12 @@ func (s *Service) Run(ctx context.Context) {
 		case err == nil:
 			backoff = 5 * time.Second
 			s.poller.ReportResult(nil)
+		case errors.Is(err, errGroupStarting):
+			_ = s.store.SetOutboxStatus(ctx, it.ID, store.OutboxPending, err.Error())
+			s.publishOutbox(ctx)
+			if !s.sleep(ctx, 5*time.Second) {
+				return
+			}
 		case kind == startgg.KindNetwork || kind == startgg.KindRateLimit:
 			// Offline or throttled: keep it pending, try again later.
 			_ = s.store.SetOutboxStatus(ctx, it.ID, store.OutboxPending, err.Error())
@@ -222,12 +272,12 @@ func (s *Service) Run(ctx context.Context) {
 				backoff *= 2
 			}
 		case kind == startgg.KindAuth:
-			// Login expired or lacks rights: wait for a new login.
-			_ = s.store.SetOutboxStatus(ctx, it.ID, store.OutboxPending, "start.gg login expired or missing rights: "+err.Error())
+			// start.gg refused this login (expired, or a player without
+			// reporting rights). Waiting would block every later action, so
+			// hand it to the TO: "Retry" sends it with the TO's login.
+			_ = s.store.SetOutboxStatus(ctx, it.ID, store.OutboxFailed,
+				"start.gg refused the login of "+it.ActorName+": "+err.Error())
 			s.publishOutbox(ctx)
-			if !s.sleep(ctx, time.Minute) {
-				return
-			}
 		default:
 			// start.gg rejected it (e.g. set already completed): the TO decides.
 			log.Printf("outbox: action %d rejected: %v", it.ID, err)
@@ -254,12 +304,15 @@ func (s *Service) send(ctx context.Context, it store.OutboxItem) error {
 	if err != nil {
 		return err
 	}
-	setID := startgg.ID(row.ID)
 	client, err := s.clientFor(ctx, it.ActorSession)
 	if err != nil {
 		return &startgg.Error{Kind: startgg.KindAuth, Message: err.Error()}
 	}
 	ctx = startgg.WithPriority(ctx, startgg.PriorityMutation)
+	setID, err := s.resolveID(ctx, it.GroupID, it.Identifier, startgg.ID(row.ID))
+	if err != nil {
+		return err
+	}
 
 	var report ReportPayload
 	_ = json.Unmarshal(it.Payload, &report)
@@ -268,7 +321,7 @@ func (s *Service) send(ctx context.Context, it store.OutboxItem) error {
 	// Check before sending again, so nothing is reported twice.
 	if it.Attempts > 0 && !setID.IsPreview() {
 		if resp, err := startgg.SetByID(ctx, client, setID); err == nil && resp.Set != nil {
-			if satisfied(it.Kind, &report, &resp.Set.SetFields) {
+			if satisfied(it.Kind, it.Payload, &resp.Set.SetFields) {
 				return s.finish(ctx, it, []*startgg.SetFields{&resp.Set.SetFields})
 			}
 		} else if err != nil {
@@ -298,7 +351,17 @@ func (s *Service) send(ctx context.Context, it store.OutboxItem) error {
 		winner := startgg.ID(report.WinnerID)
 		dq := report.IsDQ
 		games := gameData(&report, row.Data)
-		if report.Force && row.State == startgg.SetStateCompleted {
+		update := false
+		if report.Force && !setID.IsPreview() {
+			// Overwrite only if start.gg already has a result; our local copy
+			// always looks completed after a local report.
+			resp, err := startgg.SetByID(ctx, client, setID)
+			if err != nil {
+				return err
+			}
+			update = resp.Set != nil && deref(resp.Set.State) == startgg.SetStateCompleted
+		}
+		if update {
 			resp, err := startgg.UpdateBracketSet(ctx, client, setID, &winner, &dq, games)
 			if err != nil {
 				return err
@@ -326,15 +389,63 @@ func (s *Service) send(ctx context.Context, it store.OutboxItem) error {
 		if resp.ResetSet != nil {
 			sets = append(sets, &resp.ResetSet.SetFields)
 		}
+	case KindStation:
+		var sp StationPayload
+		_ = json.Unmarshal(it.Payload, &sp)
+		resp, err := startgg.AssignStation(ctx, client, setID, startgg.ID(sp.StationID))
+		if err != nil {
+			return err
+		}
+		if resp.AssignStation != nil {
+			sets = append(sets, &resp.AssignStation.SetFields)
+		}
 	default:
 		return fmt.Errorf("%w: unknown kind %q", ErrInvalid, it.Kind)
 	}
 	return s.finish(ctx, it, sets)
 }
 
+// resolveID swaps a preview set ID for the real one once the group has
+// started on start.gg. Our local copy can keep the preview ID for a while
+// (the set has open actions, so polls don't replace it), and the first action
+// on a group starts it, so every later action of a batch needs this.
+func (s *Service) resolveID(ctx context.Context, groupID, ident string, id startgg.ID) (startgg.ID, error) {
+	if !id.IsPreview() {
+		return id, nil
+	}
+	s.mu.Lock()
+	cached, ok := s.realIDs[groupID]
+	startedAt, weStarted := s.started[groupID]
+	s.mu.Unlock()
+	if ok && time.Since(cached.at) < 30*time.Second {
+		if real := cached.ids[ident]; real != "" && !real.IsPreview() {
+			return real, nil
+		}
+	}
+	ids, err := s.poller.SetIDs(ctx, groupID)
+	if err != nil {
+		return "", err
+	}
+	if real := ids[ident]; real != "" && !real.IsPreview() {
+		s.mu.Lock()
+		s.realIDs[groupID] = groupIDs{ids: ids, at: time.Now()}
+		s.mu.Unlock()
+		return real, nil
+	}
+	if weStarted && time.Since(startedAt) < 10*time.Minute {
+		return "", errGroupStarting
+	}
+	return id, nil // not started yet: this action starts it
+}
+
 // finish marks the action done and stores start.gg's answer.
 func (s *Service) finish(ctx context.Context, it store.OutboxItem, sets []*startgg.SetFields) error {
 	if row, err := s.store.GetSet(ctx, it.GroupID, it.Identifier); err == nil && startgg.ID(row.ID).IsPreview() {
+		s.mu.Lock()
+		if _, ok := s.started[it.GroupID]; !ok {
+			s.started[it.GroupID] = time.Now()
+		}
+		s.mu.Unlock()
 		// The first action on a group starts it on start.gg: every set gets
 		// its real ID. Fetch them so later actions use real IDs.
 		defer func() {
@@ -377,10 +488,10 @@ func (s *Service) filterRemote(ctx context.Context, rows []store.SetRow) []store
 			var rp ReportPayload
 			_ = json.Unmarshal(it.Payload, &rp)
 			switch {
-			case it.Status == store.OutboxPending && satisfied(it.Kind, &rp, &remote) && !rp.Force:
+			case it.Status != store.OutboxConflict && satisfied(it.Kind, it.Payload, &remote) && !rp.Force:
 				_ = s.store.SetOutboxStatus(ctx, it.ID, store.OutboxDone, "")
 				changed = true
-			case it.Status == store.OutboxPending && contradicts(it, &rp, &remote):
+			case it.Status != store.OutboxConflict && contradicts(it, &rp, &remote):
 				_ = s.store.SetOutboxStatus(ctx, it.ID, store.OutboxConflict,
 					"start.gg shows a different result for this set")
 				changed = true
@@ -396,7 +507,7 @@ func (s *Service) filterRemote(ctx context.Context, rows []store.SetRow) []store
 	if changed {
 		s.publishOutbox(ctx)
 	}
-	return out
+	return s.reprogress(ctx, out)
 }
 
 // OutboxEvent is broadcast whenever the outbox changes.
@@ -478,6 +589,13 @@ func validate(set *startgg.SetFields, req Request) error {
 		if state == startgg.SetStateCreated {
 			return fmt.Errorf("%w: nothing to reset", ErrInvalid)
 		}
+	case KindStation:
+		if req.Station == nil || req.Station.StationID == "" {
+			return fmt.Errorf("%w: missing station", ErrInvalid)
+		}
+		if state == startgg.SetStateCompleted {
+			return fmt.Errorf("%w: set already finished", ErrInvalid)
+		}
 	default:
 		return fmt.Errorf("%w: unknown action %q", ErrInvalid, req.Kind)
 	}
@@ -537,11 +655,16 @@ func apply(set *startgg.SetFields, req Request) {
 				sl.Standing = nil
 			}
 		}
+	case KindStation:
+		n := req.Station.Number
+		set.Station = &startgg.SetFieldsStationStations{Id: ptr(startgg.ID(req.Station.StationID)), Number: &n}
 	}
 }
 
 // satisfied: start.gg already shows what the action wanted.
-func satisfied(kind string, rp *ReportPayload, set *startgg.SetFields) bool {
+func satisfied(kind string, payload json.RawMessage, set *startgg.SetFields) bool {
+	var rp ReportPayload
+	_ = json.Unmarshal(payload, &rp)
 	state := deref(set.State)
 	switch kind {
 	case KindCall:
@@ -552,6 +675,10 @@ func satisfied(kind string, rp *ReportPayload, set *startgg.SetFields) bool {
 		return state == startgg.SetStateCompleted && strconv.Itoa(deref(set.WinnerId)) == rp.WinnerID
 	case KindReset:
 		return state == startgg.SetStateCreated
+	case KindStation:
+		var sp StationPayload
+		_ = json.Unmarshal(payload, &sp)
+		return set.Station != nil && set.Station.Id != nil && string(*set.Station.Id) == sp.StationID
 	}
 	return false
 }
@@ -646,4 +773,103 @@ func deref[T any](p *T) T {
 func (s *Service) stillPending(ctx context.Context, id int64) bool {
 	it, err := s.store.OutboxByID(ctx, id)
 	return err == nil && it.Status == store.OutboxPending
+}
+
+// reprogress re-applies local bracket progress to start.gg's data for groups
+// that still have actions waiting, so players already advanced locally do
+// not jump back until start.gg has the results.
+func (s *Service) reprogress(ctx context.Context, rows []store.SetRow) []store.SetRow {
+	groups, err := s.store.GroupsWithOpenActions(ctx)
+	if err != nil || len(groups) == 0 {
+		return rows
+	}
+	byGroup := map[string][]store.SetRow{}
+	var out []store.SetRow
+	for _, r := range rows {
+		if groups[r.GroupID] {
+			byGroup[r.GroupID] = append(byGroup[r.GroupID], r)
+		} else {
+			out = append(out, r)
+		}
+	}
+	for g, rs := range byGroup {
+		advanced, err := s.progress(ctx, g, rs)
+		if err != nil {
+			log.Printf("outbox: local progress for group %s: %v", g, err)
+			advanced = rs
+		}
+		out = append(out, advanced...)
+	}
+	return out
+}
+
+// progress takes the stored sets of a group, replaces those in incoming,
+// advances the bracket and returns incoming (advanced) plus every stored
+// set that changed as a consequence.
+func (s *Service) progress(ctx context.Context, groupID string, incoming []store.SetRow) ([]store.SetRow, error) {
+	stored, err := s.store.GroupSets(ctx, groupID)
+	if err != nil {
+		return nil, err
+	}
+	rows := map[string]store.SetRow{}
+	var order []string
+	for _, r := range stored {
+		rows[r.Identifier] = r
+		order = append(order, r.Identifier)
+	}
+	isIncoming := map[string]bool{}
+	for _, r := range incoming {
+		if _, ok := rows[r.Identifier]; !ok {
+			order = append(order, r.Identifier)
+		}
+		rows[r.Identifier] = r
+		isIncoming[r.Identifier] = true
+	}
+	sets := make([]*startgg.SetFields, len(order))
+	for i, ident := range order {
+		var set startgg.SetFields
+		if err := json.Unmarshal(rows[ident].Data, &set); err != nil {
+			return nil, err
+		}
+		sets[i] = &set
+	}
+	changed := map[*startgg.SetFields]bool{}
+	for _, c := range bracket.Progress(sets) {
+		changed[c] = true
+	}
+	var out []store.SetRow
+	for i, ident := range order {
+		if !isIncoming[ident] && !changed[sets[i]] {
+			continue
+		}
+		r := rows[ident]
+		if changed[sets[i]] {
+			data, err := json.Marshal(sets[i])
+			if err != nil {
+				return nil, err
+			}
+			r.Data = data
+			r.State = deref(sets[i].State)
+		}
+		out = append(out, r)
+	}
+	return out, nil
+}
+
+// Involves reports whether one of the entrants in mine plays in the set.
+func (s *Service) Involves(ctx context.Context, groupID, identifier string, mine []string) bool {
+	row, err := s.store.GetSet(ctx, groupID, identifier)
+	if err != nil {
+		return false
+	}
+	var set startgg.SetFields
+	if json.Unmarshal(row.Data, &set) != nil {
+		return false
+	}
+	for _, id := range entrantIDs(&set) {
+		if contains(mine, id) {
+			return true
+		}
+	}
+	return false
 }

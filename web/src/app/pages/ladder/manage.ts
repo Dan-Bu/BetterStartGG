@@ -1,0 +1,347 @@
+import { Component, computed, inject, input, output, signal } from '@angular/core';
+import { DatePipe, NgTemplateOutlet } from '@angular/common';
+import { FormsModule } from '@angular/forms';
+import { RouterLink } from '@angular/router';
+import { LiveService } from '../../core/live.service';
+import { SessionService } from '../../core/session.service';
+import { LADDER_MODES, LadderMatch, LadderMode, LadderView } from '../../core/models';
+import { scoreOptions } from './alert';
+
+interface Draft {
+  name: string;
+  game: string;
+  mode: LadderMode;
+  bestOf: number;
+  points: string;
+  participation: number;
+}
+
+/** Create or edit one ladder's settings. */
+@Component({
+  selector: 'app-ladder-editor',
+  imports: [FormsModule],
+  template: `
+    <form (ngSubmit)="save()" class="grid">
+      <label>Name <input name="name" [(ngModel)]="d.name" required maxlength="80" placeholder="SF6 Ladder" /></label>
+      <label>
+        Game
+        <input name="game" [(ngModel)]="d.game" list="ladder-games" placeholder="Street Fighter 6" />
+      </label>
+      <label>
+        Mode
+        <select name="mode" [(ngModel)]="d.mode">
+          @for (m of modes; track m.mode) {
+            <option [value]="m.mode">{{ m.label }}</option>
+          }
+        </select>
+      </label>
+      <label>
+        Matches
+        <select name="bestOf" [(ngModel)]="d.bestOf">
+          @for (n of [1, 3, 5, 7, 9]; track n) {
+            <option [ngValue]="n">Best of {{ n }}</option>
+          }
+        </select>
+      </label>
+      @if (d.mode === 'season_events') {
+        <label class="wide">
+          Points per place (1st, 2nd, …)
+          <input name="points" [(ngModel)]="d.points" placeholder="25, 20, 16, 13, …" />
+        </label>
+        <label>
+          Points for everyone else who played
+          <input name="participation" type="number" min="0" [(ngModel)]="d.participation" />
+        </label>
+      }
+      <p class="muted small wide">{{ hint() }}</p>
+      <div class="wide">
+        <button type="submit" [disabled]="busy()">{{ ladder() ? 'Save' : 'Create ladder' }}</button>
+        @if (error()) {
+          <span class="error">{{ error() }}</span>
+        }
+      </div>
+    </form>
+  `,
+  styles: `
+    .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(13rem, 1fr)); gap: .6rem 1rem; }
+    label { display: flex; flex-direction: column; gap: .2rem; font-size: .9rem; }
+    .wide { grid-column: 1 / -1; }
+    .small { font-size: .85rem; margin: 0; }
+    select { font: inherit; padding: .5rem; background: var(--bg); color: var(--text); border: 1px solid var(--border); border-radius: 6px; }
+    .error { margin-left: .8rem; }
+  `,
+})
+export class LadderEditor {
+  private readonly session = inject(SessionService);
+  readonly ladder = input<LadderView | null>(null);
+  readonly saved = output<void>();
+  protected readonly modes = LADDER_MODES;
+  protected readonly busy = signal(false);
+  protected readonly error = signal('');
+  protected d: Draft = { name: '', game: '', mode: 'season', bestOf: 5, points: '', participation: 1 };
+
+  ngOnInit() {
+    const l = this.ladder();
+    if (l) {
+      this.d = {
+        name: l.name,
+        game: l.game,
+        mode: l.mode,
+        bestOf: l.bestOf,
+        points: l.points.join(', '),
+        participation: l.participation,
+      };
+    }
+  }
+
+  protected hint() {
+    return this.modes.find((m) => m.mode === this.d.mode)?.hint ?? '';
+  }
+
+  protected async save() {
+    const points = this.d.points.trim()
+      ? this.d.points.split(/[\s,;]+/).filter(Boolean).map(Number)
+      : undefined;
+    if (points?.some((p) => !Number.isInteger(p) || p < 0)) {
+      this.error.set('Points must be whole numbers, separated by commas.');
+      return;
+    }
+    const body = {
+      name: this.d.name,
+      game: this.d.game,
+      mode: this.d.mode,
+      bestOf: this.d.bestOf,
+      points,
+      participation: this.d.participation,
+    };
+    this.busy.set(true);
+    this.error.set('');
+    const l = this.ladder();
+    const err = l
+      ? await this.session.send('PUT', `/api/ladders/${l.id}`, body)
+      : await this.session.post('/api/ladders', body);
+    this.busy.set(false);
+    if (err) {
+      this.error.set(err);
+      return;
+    }
+    if (!l) this.d = { name: '', game: '', mode: 'season', bestOf: 5, points: '', participation: 1 };
+    this.saved.emit();
+  }
+}
+
+/**
+ * TO page for ladders: create them, open or close the queue, settle
+ * disputed results, award event points and end seasons.
+ */
+@Component({
+  selector: 'app-ladder-manage',
+  imports: [FormsModule, DatePipe, NgTemplateOutlet, RouterLink, LadderEditor],
+  template: `
+    <h1>Ladders</h1>
+    @if (!session.isTO()) {
+      <p class="muted">Only the TO can manage ladders. <a routerLink="/ladder">Back to the ladder</a></p>
+    } @else {
+      <datalist id="ladder-games">
+        @for (g of games(); track g) {
+          <option [value]="g"></option>
+        }
+      </datalist>
+
+      @if (error()) {
+        <p class="error" role="alert">{{ error() }}</p>
+      }
+
+      @if (attention().length) {
+        <section class="panel warn">
+          <h2>Needs you</h2>
+          @for (m of attention(); track m.id) {
+            <ng-container *ngTemplateOutlet="matchRow; context: { m: m }" />
+          }
+        </section>
+      }
+
+      @for (l of ladders(); track l.id) {
+        <section class="panel">
+          <header>
+            <h2>{{ l.name }}</h2>
+            <span class="muted">{{ modeLabel(l.mode) }} · best of {{ l.bestOf }}{{ l.mode !== 'event' ? ' · season ' + l.season : '' }}</span>
+            <button type="button" class="toggle" [class.on]="l.open" [disabled]="busy()" (click)="setOpen(l, !l.open)">
+              {{ l.open ? 'Queue open' : 'Queue closed' }}
+            </button>
+          </header>
+
+          <p class="small">
+            {{ l.queue.length }} in queue{{ l.queue.length ? ': ' + tags(l) : '' }} ·
+            {{ active(l).length }} playing ·
+            {{ l.standings.length }} ranked{{ l.mode !== 'season' && l.eventName ? ' at ' + l.eventName : '' }}
+          </p>
+
+          @if (active(l).length) {
+            @for (m of active(l); track m.id) {
+              <ng-container *ngTemplateOutlet="matchRow; context: { m: m }" />
+            }
+          }
+
+          <div class="actions">
+            @if (l.mode === 'season_events') {
+              <button type="button" [disabled]="busy() || !l.standings.length" (click)="finishEvent(l)">
+                {{ l.eventFinished ? 'Update' : 'Award' }} points for {{ l.eventName || 'this event' }}
+              </button>
+              @if (l.eventFinished) {
+                <span class="ok small">Points awarded</span>
+              }
+            }
+            @if (l.mode !== 'event') {
+              <button type="button" class="ghost" [disabled]="busy()" (click)="endSeason(l)">End season {{ l.season }}</button>
+            }
+            <button type="button" class="ghost" [disabled]="busy()" (click)="edit.set(edit() === l.id ? null : l.id)">Settings</button>
+            <button type="button" class="ghost" [disabled]="busy()" (click)="archive(l)">Remove</button>
+          </div>
+          @if (edit() === l.id) {
+            <app-ladder-editor [ladder]="l" (saved)="edit.set(null)" />
+          }
+        </section>
+      }
+
+      <section class="panel">
+        <h2>New ladder</h2>
+        <app-ladder-editor />
+      </section>
+
+      @if (recent().length) {
+        <h2>Recent results</h2>
+        @for (m of recent(); track m.id) {
+          <div class="line">
+            <span>{{ m.players[0].tag }} {{ m.state === 'done' ? m.score[0] + '–' + m.score[1] : 'vs' }} {{ m.players[1].tag }}</span>
+            <span class="muted small">{{ ladderName(m) }} · {{ m.finishedAt | date: 'shortTime' }}{{ m.note ? ' · ' + m.note : '' }}</span>
+          </div>
+        }
+      }
+    }
+
+    <ng-template #matchRow let-m="m">
+      <div class="match">
+        <span>
+          <strong>{{ m.players[0].tag }}</strong> vs <strong>{{ m.players[1].tag }}</strong>
+          <span class="muted small">· {{ ladderName(m) }} · {{ stateText(m) }}</span>
+        </span>
+        @if (m.state !== 'accept') {
+          <select [(ngModel)]="pick[m.id]" [name]="'score' + m.id">
+            <option [ngValue]="undefined">Score…</option>
+            @for (o of options(m); track o.label) {
+              <option [ngValue]="o.label">{{ m.players[0].tag }} {{ o.label }}</option>
+            }
+          </select>
+          <button type="button" [disabled]="busy() || !pick[m.id]" (click)="resolve(m)">Set result</button>
+        }
+        <button type="button" class="ghost" [disabled]="busy()" (click)="cancel(m)">Cancel match</button>
+      </div>
+    </ng-template>
+  `,
+  styles: `
+    .panel { background: var(--surface); border: 1px solid var(--border); border-radius: 8px; padding: 1rem; margin-bottom: 1rem; }
+    .panel.warn { border-color: var(--warn); }
+    header { display: flex; align-items: baseline; gap: .8rem; flex-wrap: wrap; }
+    h2 { margin: 0 0 .4rem; font-size: 1.15rem; }
+    .toggle { margin-left: auto; background: var(--border); }
+    .toggle.on { background: var(--ok); }
+    .small { font-size: .85rem; }
+    .ok { color: var(--ok); }
+    .actions { display: flex; gap: .5rem; flex-wrap: wrap; align-items: center; margin: .6rem 0; }
+    .ghost { background: transparent; border: 1px solid var(--border); color: var(--text); }
+    .match { display: flex; gap: .5rem; align-items: center; flex-wrap: wrap; padding: .4rem 0; border-top: 1px solid var(--border); }
+    .match > span { flex: 1; min-width: 14rem; }
+    select { font: inherit; padding: .45rem; background: var(--bg); color: var(--text); border: 1px solid var(--border); border-radius: 6px; }
+    .line { display: flex; justify-content: space-between; gap: 1rem; padding: .3rem 0; border-top: 1px solid var(--border); }
+  `,
+})
+export class LadderManage {
+  protected readonly live = inject(LiveService);
+  protected readonly session = inject(SessionService);
+  protected readonly busy = signal(false);
+  protected readonly error = signal('');
+  protected readonly edit = signal<number | null>(null);
+  protected pick: Record<number, string | undefined> = {};
+
+  protected readonly ladders = computed(() => this.live.ladder()?.ladders ?? []);
+  protected readonly recent = computed(() => (this.live.ladder()?.recent ?? []).slice(0, 15));
+  protected readonly attention = computed(() => (this.live.ladder()?.matches ?? []).filter((m) => m.state === 'disputed'));
+  /** Game names of the selected events, for the game field. */
+  protected readonly games = computed(() => [
+    ...new Set(this.live.events().map((e) => e.videogame?.displayName).filter((g): g is string => !!g)),
+  ]);
+
+  protected active(l: LadderView) {
+    return (this.live.ladder()?.matches ?? []).filter((m) => m.ladderId === l.id && m.state !== 'disputed');
+  }
+
+  protected tags(l: LadderView) {
+    return l.queue.map((q) => q.tag).join(', ');
+  }
+
+  protected modeLabel(m: LadderMode) {
+    return LADDER_MODES.find((x) => x.mode === m)?.label ?? m;
+  }
+
+  protected ladderName(m: LadderMatch) {
+    return this.ladders().find((l) => l.id === m.ladderId)?.name ?? 'Ladder';
+  }
+
+  protected stateText(m: LadderMatch) {
+    switch (m.state) {
+      case 'accept':
+        return 'waiting for accept';
+      case 'playing':
+        return 'playing';
+      case 'reported':
+        return `reported ${m.score[0]}–${m.score[1]}, waiting for confirmation`;
+      case 'disputed':
+        return `reported ${m.score[0]}–${m.score[1]}, disputed`;
+      default:
+        return m.state;
+    }
+  }
+
+  protected options(m: LadderMatch) {
+    return scoreOptions(m.bestOf);
+  }
+
+  private async run(f: () => Promise<string>) {
+    this.error.set('');
+    this.busy.set(true);
+    const err = await f();
+    this.busy.set(false);
+    if (err) this.error.set(err);
+    return !err;
+  }
+
+  protected setOpen(l: LadderView, open: boolean) {
+    return this.run(() => this.session.send('PUT', `/api/ladders/${l.id}`, { name: l.name, game: l.game, mode: l.mode, open }));
+  }
+
+  protected finishEvent(l: LadderView) {
+    return this.run(() => this.session.post(`/api/ladders/${l.id}/finish-event`, {}));
+  }
+
+  protected endSeason(l: LadderView) {
+    if (!confirm(`End season ${l.season} of ${l.name}? Ratings${l.mode === 'season_events' ? ' and points' : ''} start over; the old season stays stored.`)) return;
+    return this.run(() => this.session.post(`/api/ladders/${l.id}/end-season`, {}));
+  }
+
+  protected archive(l: LadderView) {
+    if (!confirm(`Remove ${l.name}? Its results stay stored but it disappears from the list.`)) return;
+    return this.run(() => this.session.send('DELETE', `/api/ladders/${l.id}`));
+  }
+
+  protected resolve(m: LadderMatch) {
+    const o = this.options(m).find((x) => x.label === this.pick[m.id]);
+    if (!o) return;
+    return this.run(() => this.session.post(`/api/ladder/matches/${m.id}/resolve`, { score: [o.mine, o.theirs] }));
+  }
+
+  protected cancel(m: LadderMatch) {
+    if (!confirm(`Cancel ${m.players[0].tag} vs ${m.players[1].tag}? It won't count.`)) return;
+    return this.run(() => this.session.post(`/api/ladder/matches/${m.id}/resolve`, { cancel: true }));
+  }
+}

@@ -27,6 +27,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/Dan-Bu/BetterStartGG/internal/public"
 	"github.com/Dan-Bu/BetterStartGG/internal/startgg"
 	"github.com/Dan-Bu/BetterStartGG/internal/store"
 )
@@ -75,6 +76,9 @@ type Options struct {
 	TournamentSlug func() string
 	// OnTOLogin runs after a TO logged in (wake the poller).
 	OnTOLogin func()
+	// PublicURL returns the internet tunnel's URL while it runs ("" otherwise).
+	// Logins through the tunnel come back there, never to a Host header.
+	PublicURL func() string
 
 	// For tests.
 	HTTPClient  *http.Client
@@ -110,6 +114,9 @@ func New(ctx context.Context, st *store.Store, opts Options) (*Service, error) {
 	}
 	if opts.TournamentSlug == nil {
 		opts.TournamentSlug = func() string { return "" }
+	}
+	if opts.PublicURL == nil {
+		opts.PublicURL = func() string { return "" }
 	}
 	s := &Service{store: st, opts: opts, clients: map[string]*startgg.Client{}}
 
@@ -352,7 +359,7 @@ func (s *Service) Login(w http.ResponseWriter, r *http.Request) {
 			"The TO has to enter the start.gg OAuth app on the setup page of the laptop running BetterStartGG first.")
 		return
 	}
-	origin, ok := requestOrigin(r)
+	origin, ok := s.requestOrigin(r)
 	if !ok {
 		page(w, http.StatusBadRequest, "Cannot log in from this address",
 			"Open BetterStartGG via its IP address (e.g. http://192.168.x.x:8420) or localhost, then try again.")
@@ -362,11 +369,16 @@ func (s *Service) Login(w http.ResponseWriter, r *http.Request) {
 	if role != "to" {
 		role = "player"
 	}
+	if role == "to" && public.Is(r) {
+		page(w, http.StatusForbidden, "TO login only at the venue",
+			"Over the internet only players can log in. Log in as TO on the venue Wi-Fi or on the laptop.")
+		return
+	}
 	nonce := base64.RawURLEncoding.EncodeToString(randomBytes(16))
 	state := s.signState(statePayload{Origin: origin, Nonce: nonce, Role: role, Next: safeNext(r.URL.Query().Get("next"))})
 	http.SetCookie(w, &http.Cookie{
 		Name: nonceCookie, Value: nonce, Path: "/auth", MaxAge: 600,
-		HttpOnly: true, SameSite: http.SameSiteLaxMode,
+		HttpOnly: true, SameSite: http.SameSiteLaxMode, Secure: public.Is(r),
 	})
 	scopes := ScopesPlayer
 	if role == "to" {
@@ -390,7 +402,7 @@ func (s *Service) Callback(w http.ResponseWriter, r *http.Request) {
 		page(w, http.StatusBadRequest, "Login failed", "The login link is invalid or expired. Please start again.")
 		return
 	}
-	if origin, _ := requestOrigin(r); origin != st.Origin {
+	if origin, _ := s.requestOrigin(r); origin != st.Origin {
 		page(w, http.StatusBadRequest, "Login failed", "The login came back to a different address. Please start again.")
 		return
 	}
@@ -473,7 +485,7 @@ func (s *Service) Callback(w http.ResponseWriter, r *http.Request) {
 	_ = s.store.Audit(ctx, name, r.RemoteAddr, "login", map[string]any{"role": st.Role, "isTO": isTO})
 	http.SetCookie(w, &http.Cookie{
 		Name: SessionCookie, Value: raw, Path: "/", MaxAge: int(sessionMaxAge.Seconds()),
-		HttpOnly: true, SameSite: http.SameSiteLaxMode,
+		HttpOnly: true, SameSite: http.SameSiteLaxMode, Secure: public.Is(r),
 	})
 	if isTO && s.opts.OnTOLogin != nil {
 		s.opts.OnTOLogin()
@@ -584,8 +596,13 @@ func (s *Service) verifyState(state string) (statePayload, error) {
 }
 
 // requestOrigin returns http://host:port as the browser used it, if the
-// relay page will accept it (private IPv4 or localhost).
-func requestOrigin(r *http.Request) (string, bool) {
+// relay page will accept it (private IPv4 or localhost). Through the
+// internet tunnel it is the tunnel URL BetterStartGG started itself.
+func (s *Service) requestOrigin(r *http.Request) (string, bool) {
+	if public.Is(r) {
+		u := s.opts.PublicURL()
+		return u, u != ""
+	}
 	host := r.Host
 	h := host
 	if hh, _, err := net.SplitHostPort(host); err == nil {

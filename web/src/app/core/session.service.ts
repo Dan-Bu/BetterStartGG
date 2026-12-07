@@ -40,10 +40,15 @@ export class SessionService {
     return this.post(`/api/outbox/${id}/resolve`, { keep });
   }
 
-  async post(url: string, body: unknown): Promise<string> {
+  post(url: string, body: unknown): Promise<string> {
+    return this.send('POST', url, body);
+  }
+
+  /** Sends JSON. Resolves to an error message, or '' on success. */
+  async send(method: 'POST' | 'PUT' | 'DELETE', url: string, body: unknown = {}): Promise<string> {
     try {
       const res = await fetch(url, {
-        method: 'POST',
+        method,
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(body),
       });

@@ -1,5 +1,5 @@
 import { Component, computed, input, output, signal } from '@angular/core';
-import { ReportPayload, SetData } from '../../core/models';
+import { ReportPayload, SetData } from '../core/models';
 
 interface Player {
   id: string;

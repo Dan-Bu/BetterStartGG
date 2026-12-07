@@ -16,7 +16,7 @@
           <div class="col-title" [style.left.px]="t.x" [style.width.px]="tree.cardW">{{ t.text }}</div>
         }
         @for (p of side.sets; track p.set.identifier ?? p.set.id) {
-          <app-set-card class="placed" [style.left.px]="p.x" [style.top.px]="p.y" [set]="p.set" [setsById]="byId()" />
+          <app-set-card class="placed" [style.left.px]="p.x" [style.top.px]="p.y" [set]="p.set" [setsById]="byId()" [seedEdit]="seedEdit()" (seedSwap)="seedSwap.emit($event)" />
         }
       </div>
     </section>
@@ -28,7 +28,7 @@
         <div class="col-title static">{{ col.title }}</div>
         <div class="col-sets">
           @for (s of col.sets; track s.identifier ?? s.id) {
-            <app-set-card [set]="s" [setsById]="byId()" />
+            <app-set-card [set]="s" [setsById]="byId()" [seedEdit]="seedEdit()" (seedSwap)="seedSwap.emit($event)" />
           }
         </div>
       </div>

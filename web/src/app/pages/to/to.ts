@@ -1,12 +1,12 @@
 import { Component, ElementRef, computed, inject, signal, viewChild } from '@angular/core';
-import { DatePipe } from '@angular/common';
+import { DatePipe, NgTemplateOutlet } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { RouterLink } from '@angular/router';
 import { LiveService } from '../../core/live.service';
 import { SessionService } from '../../core/session.service';
-import { ActionKind, AuditEntry, OutboxItem, ReportPayload, SetData, SetState } from '../../core/models';
+import { ActionKind, AuditEntry, OutboxItem, ReportPayload, SetData, SetState, StationInfo } from '../../core/models';
 import { isByeSet } from '../../bracket/layout';
-import { ReportForm } from './report-form';
+import { ReportForm } from '../../shared/report-form';
 
 interface GroupRef {
   groupId: string;
@@ -33,7 +33,7 @@ const OPEN = new Set(['pending', 'conflict', 'failed']);
  */
 @Component({
   selector: 'app-to',
-  imports: [FormsModule, DatePipe, RouterLink, ReportForm],
+  imports: [FormsModule, DatePipe, NgTemplateOutlet, RouterLink, ReportForm],
   templateUrl: './to.html',
   styleUrl: './to.scss',
   host: { '(document:keydown)': 'onKey($event)' },
@@ -47,7 +47,8 @@ export class ToDashboard {
   protected readonly reporting = signal<string | null>(null);
   protected readonly busy = signal<string | null>(null);
   protected readonly error = signal('');
-  protected readonly tab = signal<'outbox' | 'audit'>('outbox');
+  protected readonly tab = signal<'outbox' | 'stations' | 'audit'>('outbox');
+  protected readonly stationBusy = signal(false);
   protected readonly audit = signal<AuditEntry[] | null>(null);
   private readonly search = viewChild<ElementRef<HTMLInputElement>>('search');
 
@@ -154,6 +155,8 @@ export class ToDashboard {
         return 'Start';
       case 'reset':
         return 'Reset';
+      case 'station':
+        return `Station ${(it.payload as { number?: number }).number ?? '?'}`;
       case 'report': {
         const s = this.live.setsOf(it.groupId).find((x) => x.identifier === it.identifier);
         const w = s?.slots?.find((sl) => String(sl.entrant?.id) === String(it.payload.winnerId))?.entrant?.name;
@@ -162,8 +165,8 @@ export class ToDashboard {
     }
   }
 
-  protected async act(row: Row, kind: ActionKind, report?: ReportPayload) {
-    if (kind === 'reset' && !confirm(`Reset ${row.names.join(' vs ')}? Later sets that depend on it are reset too.`)) return;
+  protected async act(row: Row, kind: ActionKind, report?: ReportPayload, station?: StationInfo) {
+    if (kind === 'reset' && !confirm(`Reset ${row.names.join(' vs ')}? Later sets that depend on it are reset too.`)) return false;
     this.busy.set(row.key);
     this.error.set('');
     const err = await this.session.act({
@@ -171,10 +174,60 @@ export class ToDashboard {
       groupId: row.group.groupId,
       identifier: row.set.identifier ?? row.set.id,
       report,
+      station: station ? { stationId: station.id, number: station.number ?? 0 } : undefined,
     });
     this.busy.set(null);
     if (err) this.error.set(err);
     else if (kind === 'report') this.reporting.set(null);
+    return !err;
+  }
+
+  /** Call a set and put it on the lowest free station (if it has none yet). */
+  protected async call(row: Row) {
+    const free = this.stations().find((s) => !s.set);
+    if ((await this.act(row, 'call')) && !row.set.station && free) await this.act(row, 'station', undefined, free.station);
+  }
+
+  protected assign(row: Row, stationId: string) {
+    const st = this.stations().find((s) => s.station.id === stationId);
+    if (st) void this.act(row, 'station', undefined, st.station);
+  }
+
+  /** Stations by number, with the called / running set on each. */
+  protected readonly stations = computed(() => {
+    const busy = new Map<string, Row>();
+    for (const r of this.rows()) {
+      const id = r.set.station?.id;
+      if (id && (r.set.state === SetState.Called || r.set.state === SetState.InProgress)) busy.set(String(id), r);
+    }
+    return [...(this.live.snapshot()?.overview?.stations?.nodes ?? [])]
+      .sort((a, b) => (a.number ?? 0) - (b.number ?? 0))
+      .map((station) => ({ station, set: busy.get(String(station.id)) }));
+  });
+
+  protected dismissNotice(at: number) {
+    this.live.notices.update((list) => list.filter((n) => n.at !== at));
+  }
+
+  protected async addStation() {
+    const next = Math.max(0, ...this.stations().map((s) => s.station.number ?? 0)) + 1;
+    this.stationBusy.set(true);
+    const err = await this.session.post('/api/stations', { number: next });
+    this.stationBusy.set(false);
+    if (err) this.error.set(err);
+  }
+
+  protected async removeStation(st: StationInfo) {
+    if (!confirm(`Delete station ${st.number}?`)) return;
+    this.stationBusy.set(true);
+    try {
+      const res = await fetch(`/api/stations/${encodeURIComponent(st.id)}`, { method: 'DELETE' });
+      if (!res.ok) this.error.set((await res.json().catch(() => ({}))).error ?? `Error ${res.status}`);
+    } catch {
+      this.error.set('Cannot reach the BetterStartGG laptop.');
+    } finally {
+      this.stationBusy.set(false);
+    }
   }
 
   protected async resolve(it: OutboxItem, keep: boolean) {

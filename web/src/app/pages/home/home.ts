@@ -1,4 +1,4 @@
-import { Component, inject } from '@angular/core';
+import { Component, computed, inject } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import { LiveService } from '../../core/live.service';
 import { InfoService } from '../../core/info.service';
@@ -26,15 +26,30 @@ import { InfoService } from '../../core/info.service';
       }
     }
 
+    @if (openLadders().length) {
+      <p><a routerLink="/ladder" class="button">Play the ladder ({{ openLadders().length === 1 ? openLadders()[0].name : openLadders().length + ' open' }})</a></p>
+    }
+
     @if (info.info.value(); as i) {
       @if (i.isLocal) {
-        <p><a routerLink="/setup" class="button">Tournament setup</a> <a routerLink="/screen" class="button">Projector mode</a></p>
-        <h2>Join on venue Wi-Fi</h2>
+        <p>
+          <a routerLink="/to" class="button">TO dashboard</a>
+          <a routerLink="/setup" class="button">Tournament setup</a>
+          <a routerLink="/screen" class="button">Projector mode</a>
+          <a routerLink="/ladder/manage" class="button">Ladders</a>
+        </p>
+        <h2>Players: scan to report results</h2>
         <div class="qrs">
+          @if (publicUrl(); as u) {
+            <figure>
+              <img [src]="'/api/qr?text=' + encode(u + '/report')" [alt]="'QR code for ' + u + '/report'" width="200" height="200" />
+              <figcaption>From anywhere<br /><code>{{ u }}/report</code></figcaption>
+            </figure>
+          }
           @for (u of i.lanUrls; track u) {
             <figure>
-              <img [src]="'/api/qr?text=' + encode(u)" [alt]="'QR code for ' + u" width="200" height="200" />
-              <figcaption><code>{{ u }}</code></figcaption>
+              <img [src]="'/api/qr?text=' + encode(u + '/report')" [alt]="'QR code for ' + u + '/report'" width="200" height="200" />
+              <figcaption><code>{{ u }}/report</code></figcaption>
             </figure>
           } @empty {
             <p class="muted">No network address found. Is this laptop connected to the venue Wi-Fi?</p>
@@ -56,4 +71,10 @@ export class Home {
   protected readonly live = inject(LiveService);
   protected readonly info = inject(InfoService);
   protected encode = encodeURIComponent;
+  protected readonly openLadders = computed(() => (this.live.ladder()?.ladders ?? []).filter((l) => l.open));
+  /** Internet address while the tunnel runs. */
+  protected readonly publicUrl = computed(() => {
+    const t = this.live.tunnel();
+    return t?.state === 'running' ? (t.url ?? null) : null;
+  });
 }

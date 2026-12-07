@@ -1,4 +1,4 @@
-import { Component, computed, input } from '@angular/core';
+import { Component, computed, input, output, signal } from '@angular/core';
 import { SetData, SetState, SlotData } from '../core/models';
 import { describeSlot } from './layout';
 
@@ -14,7 +14,18 @@ import { describeSlot } from './layout';
         <span class="badge">{{ stateLabel() }}</span>
       </div>
       @for (sl of slots(); track $index) {
-        <div class="row" [class.winner]="isWinner(sl)" [class.loser]="isLoser(sl)">
+        <div
+          class="row"
+          [class.winner]="isWinner(sl)"
+          [class.loser]="isLoser(sl)"
+          [class.draggable]="canDrag(sl)"
+          [class.drop]="dropTarget() === $index"
+          [attr.draggable]="canDrag(sl) || null"
+          (dragstart)="dragStart($event, sl)"
+          (dragover)="dragOver($event, sl, $index)"
+          (dragleave)="dropTarget.set(null)"
+          (drop)="drop($event, sl)"
+        >
           <span class="seed">{{ sl.seed?.seedNum ?? '' }}</span>
           <span class="name">{{ sl.entrant?.name ?? placeholder(sl) }}</span>
           <span class="score">{{ score(sl) }}</span>
@@ -28,6 +39,11 @@ export class SetCard {
   readonly set = input.required<SetData>();
   /** All sets of the group, to name where empty slots come from. */
   readonly setsById = input<Map<string, SetData>>(new Map());
+  /** Seeded first-round players can be dragged onto each other (seeding). */
+  readonly seedEdit = input(false);
+  /** A player was dropped on another: swap these seed IDs. */
+  readonly seedSwap = output<{ from: string; to: string }>();
+  protected readonly dropTarget = signal<number | null>(null);
 
   protected readonly slots = computed(() => {
     const s = this.set().slots ?? [];
@@ -78,4 +94,32 @@ export class SetCard {
   protected placeholder(sl: SlotData) {
     return describeSlot(sl, this.setsById());
   }
+
+  protected canDrag(sl: SlotData) {
+    return this.seedEdit() && sl.prereqType === 'seed' && !!sl.seed?.id && !!sl.entrant;
+  }
+
+  protected dragStart(e: DragEvent, sl: SlotData) {
+    if (!this.canDrag(sl) || !e.dataTransfer) return;
+    e.dataTransfer.setData(SEED_MIME, String(sl.seed!.id));
+    e.dataTransfer.effectAllowed = 'move';
+  }
+
+  protected dragOver(e: DragEvent, sl: SlotData, i: number) {
+    if (!this.canDrag(sl) || !e.dataTransfer?.types.includes(SEED_MIME)) return;
+    e.preventDefault();
+    this.dropTarget.set(i);
+  }
+
+  protected drop(e: DragEvent, sl: SlotData) {
+    this.dropTarget.set(null);
+    const from = e.dataTransfer?.getData(SEED_MIME);
+    if (!from || !this.canDrag(sl)) return;
+    e.preventDefault();
+    const to = String(sl.seed!.id);
+    if (from !== to) this.seedSwap.emit({ from, to });
+  }
 }
+
+/** Drag data type for a seed ID (so unrelated drags are ignored). */
+const SEED_MIME = 'application/x-bsg-seed';
