@@ -179,14 +179,30 @@ var migrations = []string{
 		FROM ladder_finished f JOIN ladder_seasons s ON s.old_ladder = f.ladder_id AND s.old_season = f.season;
 	DROP TABLE ladder_points;
 	DROP TABLE ladder_finished;`,
+	// 5: bracket results reported by a player, waiting for the opponent or a TO.
+	`CREATE TABLE set_claims (
+		group_id    TEXT    NOT NULL,
+		identifier  TEXT    NOT NULL,
+		user_id     TEXT    NOT NULL, -- start.gg user who reported
+		entrant_id  TEXT    NOT NULL, -- their entrant in the set
+		tag         TEXT    NOT NULL,
+		report      TEXT    NOT NULL, -- JSON: winner and scores
+		state       TEXT    NOT NULL, -- pending | disputed
+		disputed_by TEXT    NOT NULL DEFAULT '',
+		created_at  INTEGER NOT NULL,
+		PRIMARY KEY (group_id, identifier)
+	);`,
 }
 
-func (s *Store) migrate(ctx context.Context) error {
+func (s *Store) migrate(ctx context.Context) error { return s.migrateTo(ctx, len(migrations)) }
+
+// migrateTo applies migrations up to version target (tests stop early).
+func (s *Store) migrateTo(ctx context.Context, target int) error {
 	var version int
 	if err := s.db.QueryRowContext(ctx, `PRAGMA user_version`).Scan(&version); err != nil {
 		return err
 	}
-	for i := version; i < len(migrations); i++ {
+	for i := version; i < target; i++ {
 		tx, err := s.db.BeginTx(ctx, nil)
 		if err != nil {
 			return err

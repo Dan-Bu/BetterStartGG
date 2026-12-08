@@ -269,3 +269,63 @@ function resolveFeeder(slot: SlotData, byId: Map<string, SetData>, depth = 0): S
   const feed = (src.slots ?? []).find((s) => s.prereqType === 'set');
   return feed ? resolveFeeder(feed, byId, depth + 1) : null;
 }
+
+export interface PoolStanding {
+  entrantId: string;
+  name: string;
+  setsWon: number;
+  setsLost: number;
+  gamesWon: number;
+  gamesLost: number;
+  /** Sets still to play. */
+  left: number;
+}
+
+/**
+ * Round-robin table from the sets alone: most sets won first, then game
+ * difference, then games won. start.gg's own tiebreakers (head-to-head and
+ * so on) decide the final placing; this is the live picture.
+ */
+export function poolStandings(all: SetData[]): PoolStanding[] {
+  const rows = new Map<string, PoolStanding>();
+  const row = (e: { id: unknown; name: string | null }) => {
+    const id = String(e.id);
+    let r = rows.get(id);
+    if (!r) {
+      r = { entrantId: id, name: e.name ?? '?', setsWon: 0, setsLost: 0, gamesWon: 0, gamesLost: 0, left: 0 };
+      rows.set(id, r);
+    }
+    return r;
+  };
+  for (const s of all) {
+    if (isByeSet(s)) continue;
+    const slots = (s.slots ?? []).filter((sl) => sl.entrant);
+    for (const sl of slots) row(sl.entrant!);
+    if (slots.length !== 2) continue;
+    const [a, b] = slots.map((sl) => row(sl.entrant!));
+    if (s.winnerId == null) {
+      a.left++;
+      b.left++;
+      continue;
+    }
+    const aWon = String(slots[0].entrant!.id) === String(s.winnerId);
+    (aWon ? a : b).setsWon++;
+    (aWon ? b : a).setsLost++;
+    const ga = slots[0].standing?.stats?.score?.value;
+    const gb = slots[1].standing?.stats?.score?.value;
+    if (ga != null && gb != null && ga >= 0 && gb >= 0) {
+      a.gamesWon += ga;
+      a.gamesLost += gb;
+      b.gamesWon += gb;
+      b.gamesLost += ga;
+    }
+  }
+  return [...rows.values()].sort(
+    (x, y) =>
+      y.setsWon - x.setsWon ||
+      x.setsLost - y.setsLost ||
+      y.gamesWon - y.gamesLost - (x.gamesWon - x.gamesLost) ||
+      y.gamesWon - x.gamesWon ||
+      x.name.localeCompare(y.name),
+  );
+}

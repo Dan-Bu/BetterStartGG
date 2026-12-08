@@ -105,7 +105,7 @@ import { Alert, scoreOptions } from './alert';
               <div class="muted small">
                 {{ l.game || 'Any game' }} · best of {{ l.bestOf }} · {{ l.queue.length }} in queue
                 @if (myStanding(l); as s) {
-                  · you: #{{ s.place }} ({{ s.rating }})
+                  · you: {{ s.place ? '#' + s.place : 'unranked' }} ({{ s.rating }})
                 }
               </div>
               <button type="button" class="big" [disabled]="busy()" (click)="queue(l.id)">Queue</button>
@@ -145,16 +145,19 @@ import { Alert, scoreOptions } from './alert';
         }
         <table>
           <tr><th>#</th><th>Player</th><th>Rating</th><th>W–L</th></tr>
-          @for (s of l.standings.slice(0, 30); track s.userId) {
-            <tr [class.me]="s.userId === myId()"><td>{{ s.place }}</td><td>{{ s.tag }}</td><td>{{ s.rating }}</td><td>{{ s.wins }}–{{ s.losses }}</td></tr>
+          @for (s of l.standings; track s.userId) {
+            <tr [class.me]="s.userId === myId()"><td>{{ s.place || '–' }}</td><td>{{ s.tag }}</td><td>{{ s.rating }}</td><td>{{ s.wins }}–{{ s.losses }}</td></tr>
           }
         </table>
       }
     }
 
-    @if (session.isTO()) {
-      <p><a routerLink="/ladder/manage">Manage ladders</a></p>
-    }
+    <p>
+      <a routerLink="/ladders">All ladders: matches and leaderboards</a>
+      @if (session.isTO()) {
+        · <a routerLink="/ladder/manage">Manage ladders</a>
+      }
+    </p>
 
     <ng-template #reportForm let-m="m">
       <p class="small">Your score:</p>
@@ -289,7 +292,7 @@ export class LadderPage {
 
   protected subtitle(l: LadderView) {
     if (l.mode === 'event') return l.eventName ? `· ${l.eventName}` : '';
-    if (l.mode === 'season_events') return `· season ${l.season}`;
+    if (l.mode === 'season_events') return l.seasonName ? `· ${l.seasonName}` : '';
     return `· season ${l.season}`;
   }
 

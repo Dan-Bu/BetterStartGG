@@ -8,6 +8,7 @@ import {
   SyncStatus,
   TournamentSnapshot,
   TunnelStatus,
+  SetClaim,
 } from './models';
 
 /**
@@ -30,8 +31,15 @@ export class LiveService {
   /** Server clock minus this device's clock (ms), for countdowns. */
   readonly clockOffset = signal(0);
   readonly tunnel = signal<TunnelStatus | null>(null);
+  /** Player bracket reports waiting for the opponent or a TO. */
+  readonly claims = signal<SetClaim[]>([]);
 
   /** groupId → identifier → set */
+  /** The open claim for a set, if any. */
+  claimFor(groupId: string, identifier: string | null | undefined): SetClaim | undefined {
+    return this.claims().find((c) => c.groupId === groupId && c.identifier === identifier);
+  }
+
   private readonly groups = signal<Record<string, Record<string, SetData>>>({});
   private readonly loaded = new Set<string>();
   private source?: EventSource;
@@ -77,7 +85,7 @@ export class LiveService {
       if (wasDisconnected) for (const g of this.loaded) void this.fetchGroup(g);
     });
     es.addEventListener('error', () => this.connected.set(false));
-    for (const type of ['status', 'tournament', 'sets', 'outbox', 'notice', 'ladder', 'tunnel']) {
+    for (const type of ['status', 'tournament', 'sets', 'outbox', 'claims', 'notice', 'ladder', 'tunnel']) {
       es.addEventListener(type, (e) => this.handle(type, JSON.parse((e as MessageEvent).data)));
     }
   }
@@ -130,6 +138,9 @@ export class LiveService {
       }
       case 'tunnel':
         this.tunnel.set(data as TunnelStatus);
+        break;
+      case 'claims':
+        this.claims.set((data as SetClaim[]) ?? []);
         break;
       case 'notice': {
         const n = data as { text: string };

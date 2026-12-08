@@ -39,7 +39,9 @@ func (s *Service) StartGroup(ctx context.Context, actor Actor, groupID string) (
 	if started(sets) {
 		return 0, fmt.Errorf("%w: this bracket has already started", ErrInvalid)
 	}
-	opening := playable(sets)
+	// Round robin: every set has both players from the start, so later
+	// rounds are playable too; never call one player into two sets at once.
+	opening := onePerPlayer(playable(sets))
 	if len(opening) == 0 {
 		return 0, fmt.Errorf("%w: no set has both players yet; check the seeding", ErrInvalid)
 	}
@@ -106,6 +108,27 @@ func playable(sets []*startgg.SetFields) []*startgg.SetFields {
 		}
 		return ii < ij
 	})
+	return out
+}
+
+// onePerPlayer keeps, in order, only sets whose players are not already in
+// an earlier kept set.
+func onePerPlayer(sets []*startgg.SetFields) []*startgg.SetFields {
+	used := map[string]bool{}
+	var out []*startgg.SetFields
+next:
+	for _, set := range sets {
+		ids := entrantIDs(set)
+		for _, id := range ids {
+			if used[id] {
+				continue next
+			}
+		}
+		for _, id := range ids {
+			used[id] = true
+		}
+		out = append(out, set)
+	}
 	return out
 }
 

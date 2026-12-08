@@ -15,6 +15,7 @@
 }
 
 .main {
+  position: relative;
   padding: 1.5rem;
   overflow: hidden;
   display: flex;
@@ -22,18 +23,40 @@
   min-height: 0;
 }
 
-.fit {
+.grow {
   flex: 1;
-  min-height: 0;
-  overflow: hidden;
 }
 
-.fit-inner {
-  width: max-content;
-  transform-origin: top left;
-  app-bracket {
-    overflow: visible;
+// View switcher: floats over the top, fades out while the mouse rests.
+.views {
+  position: absolute;
+  top: 0.5rem;
+  right: 1rem;
+  z-index: 2;
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 0.25rem;
+  max-width: 70%;
+  transition: opacity 0.3s;
+  button {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    color: var(--text);
+    padding: 0.25rem 0.7rem;
+    border-radius: 999px;
+    font-size: 0.8rem;
+    cursor: pointer;
   }
+  .on {
+    border-color: var(--accent);
+    background: color-mix(in srgb, var(--accent) 25%, var(--surface));
+  }
+}
+
+.hide {
+  opacity: 0;
+  pointer-events: none;
 }
 
 header {
@@ -48,18 +71,27 @@ h1 {
   font-size: 2rem;
 }
 
-.dots {
-  margin-left: auto;
+.tiles {
+  flex: 1;
+  min-height: 0;
+  display: grid;
+  gap: 1rem;
+}
+
+.tile {
   display: flex;
-  gap: 0.35rem;
-  span {
-    width: 0.6rem;
-    height: 0.6rem;
-    border-radius: 50%;
-    background: var(--border);
-  }
-  .on {
-    background: var(--accent);
+  flex-direction: column;
+  min-height: 0;
+  min-width: 0;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 0.5rem 0.75rem;
+  h2 {
+    margin: 0 0 0.4rem;
+    font-size: 1.1rem;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
   }
 }
 
@@ -88,6 +120,9 @@ aside {
   font-size: 1.25rem;
   cursor: pointer;
   opacity: 0.4;
+  &.hide {
+    opacity: 0;
+  }
 }
 
 .muted {

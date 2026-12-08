@@ -73,6 +73,7 @@ func New(d Deps) *Server {
 	s.mux.HandleFunc("GET /auth/login", d.Auth.Login)
 	s.mux.HandleFunc("GET /auth/callback", d.Auth.Callback)
 	s.mux.HandleFunc("POST /auth/logout", d.Auth.Logout)
+	s.mux.HandleFunc("POST /auth/finish", d.Auth.Finish) // login that came back in another browser
 	s.mux.HandleFunc("GET /api/me", s.me)
 	// Setup: the laptop itself, or a logged-in TO.
 	s.mux.Handle("GET /api/setup/tournaments", s.toOrLocal(s.setupTournaments))
@@ -81,8 +82,13 @@ func New(d Deps) *Server {
 	// The OAuth app secret is only ever entered on the laptop.
 	s.mux.Handle("GET /api/setup/oauth", localOnly(http.HandlerFunc(s.oauthGet)))
 	s.mux.Handle("POST /api/setup/oauth", localOnly(http.HandlerFunc(s.oauthSet)))
-	// Actions, sent to start.gg through the outbox (TOs: all; players: report own sets).
-	s.mux.Handle("POST /api/actions", s.loggedIn(s.doAction))
+	// Actions, sent to start.gg through the outbox. TOs only; players go
+	// through /api/claims below.
+	s.mux.Handle("POST /api/actions", s.toOnly(s.doAction))
+	// Player reports: one player reports, the opponent or a TO confirms.
+	s.mux.HandleFunc("GET /api/claims", s.claims)
+	s.mux.Handle("POST /api/claims", s.loggedIn(s.claim))
+	s.mux.Handle("POST /api/claims/confirm", s.loggedIn(s.claimConfirm))
 	s.mux.Handle("GET /api/outbox", s.toOnly(s.outbox))
 	s.mux.Handle("POST /api/outbox/{id}/resolve", s.toOnly(s.resolve))
 	s.mux.Handle("GET /api/audit", s.toOnly(s.audit))
@@ -120,6 +126,7 @@ func New(d Deps) *Server {
 	s.mux.Handle("DELETE /api/ladders/{id}", s.toOnly(s.ladderArchive))
 	s.mux.Handle("POST /api/ladders/{id}/finish-event", s.toOnly(s.ladderFinishEvent))
 	s.mux.Handle("POST /api/ladders/{id}/end-season", s.toOnly(s.ladderEndSeason))
+	s.mux.Handle("POST /api/ladder-seasons", s.toOnly(s.ladderSeasonCreate))
 	s.mux.HandleFunc("/api/", func(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusNotFound, "not found")
 	})
@@ -138,7 +145,12 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		if public.Is(r) {
 			own = s.publicURL()
 		}
-		if o := r.Header.Get("Origin"); o != "" && o != own {
+		// With Referrer-Policy no-referrer, browsers send "Origin: null" on
+		// plain form posts (the login confirmation page); the browser's own
+		// Sec-Fetch-Site still tells same-origin from cross-site.
+		o := r.Header.Get("Origin")
+		sameSite := o == "" || o == own || (o == "null" && r.Header.Get("Sec-Fetch-Site") == "same-origin")
+		if !sameSite {
 			writeError(w, http.StatusForbidden, "cross-site request refused")
 			return
 		}
@@ -221,6 +233,7 @@ func (s *Server) stream(w http.ResponseWriter, r *http.Request) {
 	writeEvent(w, "status", s.Poller.Status())
 	writeEvent(w, "tournament", s.Poller.Snapshot())
 	writeEvent(w, "outbox", s.Actions.Snapshot(r.Context()))
+	writeEvent(w, "claims", s.Actions.Claims(r.Context()))
 	writeEvent(w, "ladder", s.Ladder.State())
 	writeEvent(w, "tunnel", s.Tunnel.Status())
 	flusher.Flush()

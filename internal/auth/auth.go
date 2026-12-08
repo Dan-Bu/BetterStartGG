@@ -98,7 +98,25 @@ type Service struct {
 	dev     *startgg.Client
 	poll    *startgg.Client
 	refresh sync.Mutex // one token refresh at a time
+
+	pending map[string]pendingLogin // logins finished in another browser, waiting for "yes, here"
 }
+
+// pendingLogin is a finished start.gg login that came back in a different
+// browser than the one that started it (on phones the start.gg app often
+// opens the return link in the default browser). It becomes a session only
+// after the person confirms on that page, so nobody can be logged into
+// someone else's account by a link alone.
+type pendingLogin struct {
+	session store.Session
+	raw     string // session cookie value
+	isTO    bool
+	next    string
+	expires time.Time
+}
+
+// loginTimeout is how long a started login stays valid.
+const loginTimeout = 10 * time.Minute
 
 // New creates the service. The HMAC key for OAuth state is created once and
 // kept in the database, so logins survive a restart.
@@ -118,7 +136,7 @@ func New(ctx context.Context, st *store.Store, opts Options) (*Service, error) {
 	if opts.PublicURL == nil {
 		opts.PublicURL = func() string { return "" }
 	}
-	s := &Service{store: st, opts: opts, clients: map[string]*startgg.Client{}}
+	s := &Service{store: st, opts: opts, clients: map[string]*startgg.Client{}, pending: map[string]pendingLogin{}}
 
 	keyHex, err := st.Setting(ctx, settingKey)
 	if errors.Is(err, store.ErrNotFound) {
@@ -349,6 +367,7 @@ type statePayload struct {
 	Nonce  string `json:"n"`
 	Role   string `json:"r"`
 	Next   string `json:"x"`
+	At     int64  `json:"t"` // Unix seconds when the login started
 }
 
 // Login starts the start.gg login: /auth/login?role=to|player&next=/path
@@ -375,9 +394,9 @@ func (s *Service) Login(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	nonce := base64.RawURLEncoding.EncodeToString(randomBytes(16))
-	state := s.signState(statePayload{Origin: origin, Nonce: nonce, Role: role, Next: safeNext(r.URL.Query().Get("next"))})
+	state := s.signState(statePayload{Origin: origin, Nonce: nonce, Role: role, Next: safeNext(r.URL.Query().Get("next")), At: time.Now().Unix()})
 	http.SetCookie(w, &http.Cookie{
-		Name: nonceCookie, Value: nonce, Path: "/auth", MaxAge: 600,
+		Name: nonceCookie, Value: nonce, Path: "/auth", MaxAge: int(loginTimeout.Seconds()),
 		HttpOnly: true, SameSite: http.SameSiteLaxMode, Secure: public.Is(r),
 	})
 	scopes := ScopesPlayer
@@ -407,8 +426,9 @@ func (s *Service) Callback(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	c, err := r.Cookie(nonceCookie)
-	if err != nil || !hmac.Equal([]byte(c.Value), []byte(st.Nonce)) {
-		page(w, http.StatusBadRequest, "Login failed", "This login was started in a different browser or took too long. Please start again.")
+	sameBrowser := err == nil && hmac.Equal([]byte(c.Value), []byte(st.Nonce))
+	if !sameBrowser && time.Since(time.Unix(st.At, 0)) > loginTimeout {
+		page(w, http.StatusBadRequest, "Login failed", "This login took too long. Please start again.")
 		return
 	}
 	http.SetCookie(w, &http.Cookie{Name: nonceCookie, Path: "/auth", MaxAge: -1})
@@ -476,13 +496,53 @@ func (s *Service) Callback(w http.ResponseWriter, r *http.Request) {
 		IsTO:         isTO,
 		Device:       r.UserAgent(),
 	}
+	if !sameBrowser {
+		// Came back in another browser: ask before logging this one in.
+		token := base64.RawURLEncoding.EncodeToString(randomBytes(24))
+		s.mu.Lock()
+		for k, p := range s.pending {
+			if time.Now().After(p.expires) {
+				delete(s.pending, k)
+			}
+		}
+		s.pending[token] = pendingLogin{session: se, raw: raw, isTO: isTO, next: st.Next, expires: time.Now().Add(loginTimeout)}
+		s.mu.Unlock()
+		confirmPage(w, name, token)
+		return
+	}
+	s.startSession(w, r, se, raw, isTO, st.Role, st.Next)
+}
+
+// Finish completes a login that came back in another browser, once the
+// person confirmed "log me in here" (POST /auth/finish, form field t).
+func (s *Service) Finish(w http.ResponseWriter, r *http.Request) {
+	token := r.PostFormValue("t")
+	s.mu.Lock()
+	p, ok := s.pending[token]
+	delete(s.pending, token)
+	s.mu.Unlock()
+	if !ok || time.Now().After(p.expires) {
+		page(w, http.StatusBadRequest, "Login failed", "This login expired. Please start again.")
+		return
+	}
+	role := "player"
+	if strings.Contains(p.session.Scopes, "tournament.manager") {
+		role = "to"
+	}
+	s.startSession(w, r, p.session, p.raw, p.isTO, role, p.next)
+}
+
+// startSession stores the session, sets its cookie and goes on to next.
+func (s *Service) startSession(w http.ResponseWriter, r *http.Request, se store.Session, raw string, isTO bool, role, next string) {
+	ctx := r.Context()
+	name := se.GamerTag
 	if err := s.store.CreateSession(ctx, se); err != nil {
 		page(w, http.StatusInternalServerError, "Login failed", err.Error())
 		return
 	}
 	// The session was created with is_to; make sure the flag is stored.
 	_ = s.store.SetSessionTO(ctx, se.IDHash, isTO)
-	_ = s.store.Audit(ctx, name, r.RemoteAddr, "login", map[string]any{"role": st.Role, "isTO": isTO})
+	_ = s.store.Audit(ctx, name, r.RemoteAddr, "login", map[string]any{"role": role, "isTO": isTO})
 	http.SetCookie(w, &http.Cookie{
 		Name: SessionCookie, Value: raw, Path: "/", MaxAge: int(sessionMaxAge.Seconds()),
 		HttpOnly: true, SameSite: http.SameSiteLaxMode, Secure: public.Is(r),
@@ -491,7 +551,7 @@ func (s *Service) Callback(w http.ResponseWriter, r *http.Request) {
 		s.opts.OnTOLogin()
 	}
 	// A non-admin TO login lands on the TO page too, which explains it.
-	http.Redirect(w, r, st.Next, http.StatusFound)
+	http.Redirect(w, r, next, http.StatusFound)
 }
 
 // Logout ends this device's session.
@@ -658,6 +718,23 @@ func deref[T any](p *T) T {
 
 // page renders a small standalone HTML message (login errors happen before
 // the app is loaded).
+// confirmPage asks whether to log in as name in this browser.
+func confirmPage(w http.ResponseWriter, name, token string) {
+	esc := strings.NewReplacer("&", "&amp;", "<", "&lt;", ">", "&gt;", `"`, "&quot;").Replace
+	w.Header().Set("Content-Type", "text/html; charset=utf-8")
+	w.Header().Set("Cache-Control", "no-store")
+	// Lets the browser send this page's Origin with the form post (no-referrer would make it "null").
+	w.Header().Set("Referrer-Policy", "same-origin")
+	fmt.Fprintf(w, `<!DOCTYPE html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Finish login</title></head><body style="font:16px/1.5 system-ui;background:#111;color:#eee;display:grid;place-items:center;min-height:100vh;margin:0">
+<main style="max-width:32rem;padding:1.5rem"><h1 style="font-size:1.3rem">Log in as %s?</h1>
+<p>The login came back in a different browser than the one it started in (the start.gg app often does that). Continue here?</p>
+<form method="post" action="/auth/finish"><input type="hidden" name="t" value="%s">
+<button style="font:inherit;padding:.7rem 1.2rem;background:#4f8cff;color:#fff;border:0;border-radius:8px;width:100%%">Yes, log me in as %s</button></form>
+<p style="color:#9aa0a6;font-size:.9rem">Not you, or you didn't just log in? <a style="color:#8ab4ff" href="/">Cancel</a>.</p></main></body></html>`,
+		esc(name), esc(token), esc(name))
+}
+
 func page(w http.ResponseWriter, status int, title, text string) {
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
 	w.WriteHeader(status)

@@ -4,7 +4,7 @@ import { FormsModule } from '@angular/forms';
 import { RouterLink } from '@angular/router';
 import { LiveService } from '../../core/live.service';
 import { SessionService } from '../../core/session.service';
-import { LADDER_MODES, LadderMatch, LadderMode, LadderView } from '../../core/models';
+import { DEFAULT_LADDER_POINTS, LADDER_MODES, LadderMatch, LadderMode, LadderSeason, LadderView } from '../../core/models';
 import { scoreOptions } from './alert';
 
 interface Draft {
@@ -14,7 +14,21 @@ interface Draft {
   bestOf: number;
   points: string;
   participation: number;
+  /** Season to book events into (season_events); 'new' adds one named newSeason. */
+  season: number | 'new' | null;
+  newSeason: string;
 }
+
+const emptyDraft = (): Draft => ({
+  name: '',
+  game: '',
+  mode: 'season',
+  bestOf: 5,
+  points: DEFAULT_LADDER_POINTS.join(', '),
+  participation: 1,
+  season: null,
+  newSeason: '',
+});
 
 /** Create or edit one ladder's settings. */
 @Component({
@@ -29,7 +43,7 @@ interface Draft {
       </label>
       <label>
         Mode
-        <select name="mode" [(ngModel)]="d.mode">
+        <select name="mode" [(ngModel)]="d.mode" (ngModelChange)="modeChanged()">
           @for (m of modes; track m.mode) {
             <option [value]="m.mode">{{ m.label }}</option>
           }
@@ -44,9 +58,25 @@ interface Draft {
         </select>
       </label>
       @if (d.mode === 'season_events') {
+        <label>
+          Season
+          <select name="season" [(ngModel)]="d.season" required>
+            <option [ngValue]="null" disabled>Pick a season…</option>
+            @for (x of seasons(); track x.id) {
+              <option [ngValue]="x.id">{{ x.name }} ({{ x.events }} {{ x.events === 1 ? 'event' : 'events' }})</option>
+            }
+            <option ngValue="new">+ New season…</option>
+          </select>
+        </label>
+        @if (d.season === 'new') {
+          <label>
+            Name of the new season
+            <input name="newSeason" [(ngModel)]="d.newSeason" maxlength="60" placeholder="Winter 2026/27" required />
+          </label>
+        }
         <label class="wide">
           Points per place (1st, 2nd, …)
-          <input name="points" [(ngModel)]="d.points" placeholder="25, 20, 16, 13, …" />
+          <input name="points" [(ngModel)]="d.points" placeholder="20, 16, 13, 11, …" />
         </label>
         <label>
           Points for everyone else who played
@@ -73,12 +103,15 @@ interface Draft {
 })
 export class LadderEditor {
   private readonly session = inject(SessionService);
+  private readonly live = inject(LiveService);
+  /** Seasons to book into, newest first. */
+  protected readonly seasons = computed(() => this.live.ladder()?.seasons ?? []);
   readonly ladder = input<LadderView | null>(null);
   readonly saved = output<void>();
   protected readonly modes = LADDER_MODES;
   protected readonly busy = signal(false);
   protected readonly error = signal('');
-  protected d: Draft = { name: '', game: '', mode: 'season', bestOf: 5, points: '', participation: 1 };
+  protected d: Draft = emptyDraft();
 
   ngOnInit() {
     const l = this.ladder();
@@ -90,7 +123,16 @@ export class LadderEditor {
         bestOf: l.bestOf,
         points: l.points.join(', '),
         participation: l.participation,
+        season: l.seasonId ?? null,
+        newSeason: '',
       };
+    }
+  }
+
+  /** Switching to season_events: preselect the newest season, or offer a new one. */
+  protected modeChanged() {
+    if (this.d.mode === 'season_events' && this.d.season === null) {
+      this.d.season = this.seasons()[0]?.id ?? 'new';
     }
   }
 
@@ -106,6 +148,26 @@ export class LadderEditor {
       this.error.set('Points must be whole numbers, separated by commas.');
       return;
     }
+    if (this.d.mode === 'season_events' && (this.d.season === null || (this.d.season === 'new' && !this.d.newSeason.trim()))) {
+      this.error.set(this.d.season === 'new' ? 'Name the new season.' : 'Pick the season these events count for.');
+      return;
+    }
+    this.busy.set(true);
+    this.error.set('');
+    let seasonId: number | undefined;
+    if (this.d.mode === 'season_events') {
+      if (this.d.season === 'new') {
+        const res = await this.session.request<LadderSeason>('POST', '/api/ladder-seasons', { name: this.d.newSeason });
+        if (!res.data) {
+          this.busy.set(false);
+          this.error.set(res.error);
+          return;
+        }
+        this.d.season = res.data.id;
+        this.d.newSeason = '';
+      }
+      seasonId = this.d.season as number;
+    }
     const body = {
       name: this.d.name,
       game: this.d.game,
@@ -113,9 +175,8 @@ export class LadderEditor {
       bestOf: this.d.bestOf,
       points,
       participation: this.d.participation,
+      seasonId,
     };
-    this.busy.set(true);
-    this.error.set('');
     const l = this.ladder();
     const err = l
       ? await this.session.send('PUT', `/api/ladders/${l.id}`, body)
@@ -125,7 +186,7 @@ export class LadderEditor {
       this.error.set(err);
       return;
     }
-    if (!l) this.d = { name: '', game: '', mode: 'season', bestOf: 5, points: '', participation: 1 };
+    if (!l) this.d = emptyDraft();
     this.saved.emit();
   }
 }
@@ -147,6 +208,7 @@ export class LadderEditor {
           <option [value]="g"></option>
         }
       </datalist>
+      <p><a routerLink="/ladders">Overview: running matches and leaderboards</a></p>
 
       @if (error()) {
         <p class="error" role="alert">{{ error() }}</p>
@@ -165,7 +227,7 @@ export class LadderEditor {
         <section class="panel">
           <header>
             <h2>{{ l.name }}</h2>
-            <span class="muted">{{ modeLabel(l.mode) }} · best of {{ l.bestOf }}{{ l.mode !== 'event' ? ' · season ' + l.season : '' }}</span>
+            <span class="muted">{{ modeLabel(l.mode) }} · best of {{ l.bestOf }} · {{ seasonLabel(l) }}</span>
             <button type="button" class="toggle" [class.on]="l.open" [disabled]="busy()" (click)="setOpen(l, !l.open)">
               {{ l.open ? 'Queue open' : 'Queue closed' }}
             </button>
@@ -185,14 +247,18 @@ export class LadderEditor {
 
           <div class="actions">
             @if (l.mode === 'season_events') {
-              <button type="button" [disabled]="busy() || !l.standings.length" (click)="finishEvent(l)">
-                {{ l.eventFinished ? 'Update' : 'Award' }} points for {{ l.eventName || 'this event' }}
+              <button type="button" [disabled]="busy() || !l.standings.length || !l.seasonId" (click)="finishEvent(l)">
+                {{ awardLabel(l) }}
               </button>
               @if (l.eventFinished) {
-                <span class="ok small">Points awarded</span>
+                @if (l.bookedSeason === l.seasonId) {
+                  <span class="ok small">Points booked into {{ l.seasonName }}</span>
+                } @else {
+                  <span class="warn small">Booked into {{ seasonName(l.bookedSeason) }}; award again to move it to {{ l.seasonName }}</span>
+                }
               }
             }
-            @if (l.mode !== 'event') {
+            @if (l.mode === 'season') {
               <button type="button" class="ghost" [disabled]="busy()" (click)="endSeason(l)">End season {{ l.season }}</button>
             }
             <button type="button" class="ghost" [disabled]="busy()" (click)="edit.set(edit() === l.id ? null : l.id)">Settings</button>
@@ -248,6 +314,7 @@ export class LadderEditor {
     .toggle.on { background: var(--ok); }
     .small { font-size: .85rem; }
     .ok { color: var(--ok); }
+    .warn { color: var(--warn); }
     .actions { display: flex; gap: .5rem; flex-wrap: wrap; align-items: center; margin: .6rem 0; }
     .ghost { background: transparent; border: 1px solid var(--border); color: var(--text); }
     .match { display: flex; gap: .5rem; align-items: center; flex-wrap: wrap; padding: .4rem 0; border-top: 1px solid var(--border); }
@@ -278,6 +345,28 @@ export class LadderManage {
 
   protected tags(l: LadderView) {
     return l.queue.map((q) => q.tag).join(', ');
+  }
+
+  protected seasonName(id?: number) {
+    return this.live.ladder()?.seasons.find((x) => x.id === id)?.name ?? 'another season';
+  }
+
+  protected seasonLabel(l: LadderView) {
+    switch (l.mode) {
+      case 'season':
+        return `season ${l.season}`;
+      case 'season_events':
+        return l.seasonName ? `counts for ${l.seasonName}` : 'no season picked';
+      default:
+        return l.eventName ? `at ${l.eventName}` : 'this event';
+    }
+  }
+
+  protected awardLabel(l: LadderView) {
+    const ev = l.eventName || 'this event';
+    if (!l.seasonId) return 'Pick a season in Settings first';
+    const verb = l.eventFinished && l.bookedSeason === l.seasonId ? 'Update' : 'Award';
+    return `${verb} points for ${ev} → ${l.seasonName}`;
   }
 
   protected modeLabel(m: LadderMode) {

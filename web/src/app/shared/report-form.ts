@@ -1,4 +1,4 @@
-import { Component, computed, input, output, signal } from '@angular/core';
+import { Component, computed, input, linkedSignal, output, signal } from '@angular/core';
 import { ReportPayload, SetData } from '../core/models';
 
 interface Player {
@@ -26,7 +26,9 @@ interface Player {
               </button>
             }
           </span>
-          <button type="button" class="dq-btn" [class.on]="dq() === p.id" (click)="toggleDq(p.id)" title="Disqualify">DQ</button>
+          @if (allowDq()) {
+            <button type="button" class="dq-btn" [class.on]="dq() === p.id" (click)="toggleDq(p.id)" title="Disqualify">DQ</button>
+          }
         </div>
       }
       <div class="actions">
@@ -54,10 +56,11 @@ interface Player {
 })
 export class ReportForm {
   readonly set = input.required<SetData>();
+  /** TOs can DQ; players cannot. */
+  readonly allowDq = input(true);
   readonly report = output<ReportPayload>();
   readonly cancel = output<void>();
 
-  protected readonly scores = signal<Record<string, number>>({});
   protected readonly chosen = signal<string | null>(null);
   protected readonly dq = signal<string | null>(null);
 
@@ -66,6 +69,19 @@ export class ReportForm {
       .filter((s) => s.entrant)
       .map((s) => ({ id: String(s.entrant!.id), name: s.entrant!.name ?? '?' })),
   );
+
+  /** Games won per player; starts at 0–0, so a 2–0 is one tap on the 2. */
+  // Keyed on the players only (a computed string, so equal keys stop here):
+  // live updates of the set keep what was tapped.
+  private readonly playerKey = computed(() => this.players().map((p) => p.id).join('|'));
+  protected readonly scores = linkedSignal<string, Record<string, number>>({
+    source: this.playerKey,
+    computation: (ids) => zeros(ids.split('|').filter(Boolean)),
+  });
+
+  private zeros(): Record<string, number> {
+    return zeros(this.players().map((p) => p.id));
+  }
 
   /** 0 … games needed to win (best of 3 → 0-2; unknown → 0-3). */
   protected readonly scoreRange = computed(() => {
@@ -124,7 +140,7 @@ export class ReportForm {
     // A conflicting score would override the tap; drop scores that disagree.
     const sc = this.scores();
     const other = this.players().find((p) => p.id !== id)?.id;
-    if (other && sc[id] != null && sc[other] != null && sc[id] <= sc[other]) this.scores.set({});
+    if (other && sc[id] != null && sc[other] != null && sc[id] < sc[other]) this.scores.set(this.zeros());
   }
 
   protected toggleDq(id: string) {
@@ -135,4 +151,8 @@ export class ReportForm {
     const r = this.result();
     if (r) this.report.emit(r);
   }
+}
+
+function zeros(ids: string[]): Record<string, number> {
+  return Object.fromEntries(ids.map((id) => [id, 0]));
 }

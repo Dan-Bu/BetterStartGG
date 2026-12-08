@@ -46,6 +46,24 @@ func TestPlayableOrder(t *testing.T) {
 	}
 }
 
+// Round robin: all sets are playable at once; a player is called once.
+func TestOnePerPlayer(t *testing.T) {
+	r := func(ident, p1, p2 string) *startgg.SetFields {
+		a, b := startgg.ID(p1), startgg.ID(p2)
+		return &startgg.SetFields{Identifier: &ident,
+			Slots: []*startgg.SetFieldsSlotsSetSlot{{Entrant: &startgg.SetFieldsSlotsSetSlotEntrant{Id: &a}}, {Entrant: &startgg.SetFieldsSlotsSetSlotEntrant{Id: &b}}}}
+	}
+	// 4-player pool: round 1 is 1-4, 2-3; round 2 is 1-3, 4-2.
+	got := onePerPlayer([]*startgg.SetFields{r("A", "1", "4"), r("B", "2", "3"), r("C", "1", "3"), r("D", "4", "2")})
+	var ids []string
+	for _, s := range got {
+		ids = append(ids, *s.Identifier)
+	}
+	if strings.Join(ids, ",") != "A,B" {
+		t.Fatalf("called %v", ids)
+	}
+}
+
 func TestStartGroupCallsOpeningSets(t *testing.T) {
 	e := setup(t)
 	previewGroup(t, e)

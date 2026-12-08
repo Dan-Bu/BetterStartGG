@@ -39,6 +39,7 @@ import { StartBracket } from '../../shared/start-bracket';
           [bracketType]="g.bracketType ?? phase()?.bracketType ?? null"
           [phaseId]="phase()?.id ?? ''"
           [seedEdit]="seedEdit()"
+          [canReport]="session.isTO() && !seedEdit()"
         />
       }
     } @else {

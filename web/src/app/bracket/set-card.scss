@@ -13,6 +13,16 @@
   border-radius: 6px;
   overflow: hidden;
   font-size: 0.875rem;
+
+  &.pickable {
+    cursor: pointer;
+
+    &:hover,
+    &:focus-visible {
+      border-color: var(--accent);
+      outline: none;
+    }
+  }
 }
 
 .meta {

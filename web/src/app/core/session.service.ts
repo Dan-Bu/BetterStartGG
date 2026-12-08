@@ -46,18 +46,23 @@ export class SessionService {
 
   /** Sends JSON. Resolves to an error message, or '' on success. */
   async send(method: 'POST' | 'PUT' | 'DELETE', url: string, body: unknown = {}): Promise<string> {
+    return (await this.request(method, url, body)).error;
+  }
+
+  /** Sends JSON and returns the reply body, or an error message. */
+  async request<T>(method: 'POST' | 'PUT' | 'DELETE', url: string, body: unknown = {}): Promise<{ data?: T; error: string }> {
     try {
       const res = await fetch(url, {
         method,
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(body),
       });
-      if (res.ok) return '';
+      const data = await res.json().catch(() => undefined);
+      if (res.ok) return { data: data as T, error: '' };
       if (res.status === 401) void this.refresh();
-      const data = await res.json().catch(() => ({}));
-      return data.error ?? `Error ${res.status}`;
+      return { error: data?.error ?? `Error ${res.status}` };
     } catch {
-      return 'Cannot reach the BetterStartGG laptop.';
+      return { error: 'Cannot reach the BetterStartGG laptop.' };
     }
   }
 }

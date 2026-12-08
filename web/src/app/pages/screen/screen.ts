@@ -1,42 +1,63 @@
-import { Component, DestroyRef, ElementRef, computed, effect, inject, signal, viewChild } from '@angular/core';
+import { Component, DestroyRef, computed, inject, input, signal } from '@angular/core';
+import { Router } from '@angular/router';
 import { LiveService } from '../../core/live.service';
 import { InfoService } from '../../core/info.service';
-import { LadderMatch, SetData, SetState } from '../../core/models';
+import { LadderMatch, LadderStanding, SetData, SetState } from '../../core/models';
 import { Bracket } from '../../bracket/bracket';
 import { SetCard } from '../../bracket/set-card';
+import { Fit } from '../../shared/fit';
 
-interface Slide {
-  eventName: string;
-  phaseName: string;
+interface BracketView {
   groupId: string;
-  groupLabel: string;
+  eventName: string;
+  /** Phase and pool, when the event has more than one bracket. */
+  detail: string;
   bracketType: string | null;
 }
 
-const SLIDE_SECONDS = 20;
+/** Shape of an overview tile that brackets fill best (they run wide). */
+const TILE_ASPECT = 2;
 
-/** Projector / stream screen: cycles through all brackets, shows what's on now. */
+/**
+ * Projector / stream screen. Views: an overview that fits every bracket on
+ * one screen, or one bracket. The view is in the URL (?view=<group id>), so
+ * each screen can be bookmarked; arrow keys switch. Also shows what's on now
+ * and the ladder.
+ */
 @Component({
   selector: 'app-screen',
-  imports: [Bracket, SetCard],
-  host: { '(document:keydown)': 'onKey($event)' },
+  imports: [Bracket, SetCard, Fit],
+  host: { '(document:keydown)': 'onKey($event)', '(document:mousemove)': 'wake()' },
   template: `
     <div class="screen" [class.with-ladder]="showLadder()">
       <section class="main">
-        @if (slide(); as s) {
+        <nav class="views" [class.hide]="!chrome()">
+          <button type="button" [class.on]="current() === null" (click)="show(null)">Overview</button>
+          @for (b of brackets(); track b.groupId) {
+            <button type="button" [class.on]="current()?.groupId === b.groupId" (click)="show(b.groupId)">
+              {{ b.eventName }}{{ b.detail ? ' · ' + b.detail : '' }}
+            </button>
+          }
+        </nav>
+        @if (current(); as b) {
           <header>
-            <h1>{{ s.eventName }}</h1>
-            <span class="muted">{{ s.phaseName }}{{ s.groupLabel }}</span>
-            <span class="dots">
-              @for (x of slides(); track x.groupId; let i = $index) {
-                <span [class.on]="i === index()"></span>
-              }
-            </span>
+            <h1>{{ b.eventName }}</h1>
+            <span class="muted">{{ b.detail }}</span>
           </header>
-          <div class="fit" #fit>
-            <div class="fit-inner" #fitInner [style.transform]="'scale(' + scale() + ')'">
-              <app-bracket [sets]="sets()" [bracketType]="s.bracketType" />
-            </div>
+          <app-fit class="grow">
+            <app-bracket [sets]="setsOf(b.groupId)" [bracketType]="b.bracketType" />
+          </app-fit>
+        } @else if (overview().length) {
+          <div class="tiles" [style.grid-template-columns]="'repeat(' + grid().cols + ', minmax(0, 1fr))'"
+               [style.grid-template-rows]="'repeat(' + grid().rows + ', minmax(0, 1fr))'">
+            @for (b of overview(); track b.groupId) {
+              <div class="tile">
+                <h2>{{ b.eventName }} <span class="muted">{{ b.detail }}</span></h2>
+                <app-fit class="grow" [max]="1.2">
+                  <app-bracket [sets]="setsOf(b.groupId)" [bracketType]="b.bracketType" />
+                </app-fit>
+              </div>
+            }
           </div>
         } @else {
           <p class="muted">No brackets to show yet.</p>
@@ -49,10 +70,10 @@ const SLIDE_SECONDS = 20;
         } @empty {
           <p class="muted">No sets called.</p>
         }
-        @if (reportUrl(); as u) {
+        @if (ladderUrl(); as u) {
           <div class="qr">
             <img [src]="'/api/qr?text=' + encode(u)" width="132" height="132" alt="" />
-            <span>Report your result on your phone<br /><code>{{ u }}</code></span>
+            <span>Play the ladder on your phone{{ isPublic() ? '' : ' (venue Wi-Fi)' }}<br /><code>{{ u }}</code></span>
           </div>
         }
       </aside>
@@ -75,21 +96,15 @@ const SLIDE_SECONDS = 20;
             <div class="lq">
               <strong>{{ l.name }}</strong>
               <span class="muted">{{ l.queue.length }} in queue</span>
-              @for (s of l.standings.slice(0, 5); track s.userId) {
+              @for (s of ranked(l.standings); track s.userId) {
                 <div class="top"><span>{{ s.place }}. {{ s.tag }}</span><span class="muted">{{ s.rating }}</span></div>
               }
-            </div>
-          }
-          @if (ladderUrl(); as u) {
-            <div class="qr">
-              <img [src]="'/api/qr?text=' + encode(u)" width="132" height="132" alt="" />
-              <span>Play the ladder<br /><code>{{ u }}</code></span>
             </div>
           }
         </aside>
       }
     </div>
-    <button class="fs" (click)="fullscreen()" title="Fullscreen (F)">⛶</button>
+    <button class="fs" [class.hide]="!chrome()" (click)="fullscreen()" title="Fullscreen (F)">⛶</button>
   `,
   styleUrl: './screen.scss',
 })
@@ -103,15 +118,20 @@ export class Screen {
     if (t?.state === 'running' && t.url) return t.url;
     return this.info.info.value()?.lanUrls?.[0] ?? null;
   });
-  /** Where players report. */
-  protected readonly reportUrl = computed(() => {
-    const u = this.baseUrl();
-    return u ? u + '/report' : null;
+  /** The QR code points at the internet address (tunnel running). */
+  protected readonly isPublic = computed(() => {
+    const t = this.live.tunnel();
+    return t?.state === 'running' && !!t.url;
   });
+  /** Ladder page for phones; its QR code is always on screen. */
   protected readonly ladderUrl = computed(() => {
     const u = this.baseUrl();
     return u ? u + '/ladder' : null;
   });
+  /** Top 5 players who have played (newcomers have no place yet). */
+  protected ranked(st: LadderStanding[]) {
+    return st.filter((s) => s.place > 0).slice(0, 5);
+  }
   protected readonly openLadders = computed(() => (this.live.ladder()?.ladders ?? []).filter((l) => l.open));
   /** Ladder matches being played, newest offers first. */
   protected readonly ladderMatches = computed(() =>
@@ -126,76 +146,92 @@ export class Screen {
   protected matchState(m: LadderMatch) {
     return m.state === 'accept' ? 'match found' : m.state === 'playing' ? `playing · Bo${m.bestOf}` : 'reporting';
   }
-  protected readonly index = signal(0);
-  /** Scales the bracket to fill the projector (shrinks big ones, enlarges small ones up to 1.6×). */
-  protected readonly scale = signal(1);
-  private readonly fitBox = viewChild<ElementRef<HTMLElement>>('fit');
-  private readonly fitInner = viewChild<ElementRef<HTMLElement>>('fitInner');
+  private readonly router = inject(Router);
+  /** ?view=<phase group id>; anything else is the overview. */
+  readonly view = input<string>();
+  /** View buttons and the fullscreen button hide while the mouse rests. */
+  protected readonly chrome = signal(true);
+  private chromeTimer?: ReturnType<typeof setTimeout>;
 
-  protected readonly slides = computed<Slide[]>(() =>
-    this.live.events().flatMap((e) =>
-      [...(e.phases ?? [])]
-        .sort((a, b) => (a.phaseOrder ?? 0) - (b.phaseOrder ?? 0))
-        .flatMap((p) => {
-          const groups = p.phaseGroups?.nodes ?? [];
-          return groups.map((g) => ({
-            eventName: e.name ?? '',
-            phaseName: p.name ?? '',
-            groupId: g.id,
-            groupLabel: groups.length > 1 ? ` · Pool ${g.displayIdentifier}` : '',
-            bracketType: g.bracketType ?? p.bracketType ?? null,
-          }));
-        }),
-    ),
+  /** Every bracket (phase group) of the selected events, in event and phase order. */
+  protected readonly brackets = computed<BracketView[]>(() =>
+    this.live.events().flatMap((e) => {
+      const phases = [...(e.phases ?? [])].sort((a, b) => (a.phaseOrder ?? 0) - (b.phaseOrder ?? 0));
+      const many = phases.reduce((n, p) => n + (p.phaseGroups?.nodes?.length ?? 0), 0) > 1;
+      return phases.flatMap((p) => {
+        const groups = p.phaseGroups?.nodes ?? [];
+        return groups.map((g) => ({
+          groupId: g.id,
+          eventName: e.name ?? '',
+          detail: many ? `${p.name ?? ''}${groups.length > 1 ? ` · Pool ${g.displayIdentifier}` : ''}` : '',
+          bracketType: g.bracketType ?? p.bracketType ?? null,
+        }));
+      });
+    }),
   );
 
-  protected readonly slide = computed(() => {
-    const all = this.slides();
-    return all.length ? all[this.index() % all.length] : null;
+  /** The bracket shown alone, or null for the overview. */
+  protected readonly current = computed(() => this.brackets().find((b) => b.groupId === this.view()) ?? null);
+
+  /** Overview: brackets that have sets. */
+  protected readonly overview = computed(() => this.brackets().filter((b) => this.live.setsOf(b.groupId).length > 0));
+
+  /** Columns and rows for the overview, so tiles come out about TILE_ASPECT wide. */
+  protected readonly grid = computed(() => {
+    const n = Math.max(1, this.overview().length);
+    const area = this.screenAspect();
+    let best = { cols: 1, rows: n, off: Infinity };
+    for (let cols = 1; cols <= n; cols++) {
+      const rows = Math.ceil(n / cols);
+      const off = Math.abs(Math.log((area * rows) / cols / TILE_ASPECT));
+      if (off < best.off) best = { cols, rows, off };
+    }
+    return best;
+  });
+  private readonly win = signal({ w: window.innerWidth, h: window.innerHeight });
+  /** Width / height of the bracket area (window minus the side columns and header). */
+  private readonly screenAspect = computed(() => {
+    const side = (this.showLadder() ? 35 : 18) * 16;
+    return Math.max(0.5, (this.win().w - side) / Math.max(1, this.win().h - 64));
   });
 
-  protected readonly sets = computed(() => {
-    const s = this.slide();
-    return s ? this.live.setsOf(s.groupId) : [];
-  });
+  protected setsOf(groupId: string) {
+    return this.live.setsOf(groupId);
+  }
 
   /** Called / in-progress sets across all brackets, by station. */
   protected readonly active = computed<SetData[]>(() =>
-    this.slides()
-      .flatMap((s) => this.live.setsOf(s.groupId))
+    this.brackets()
+      .flatMap((b) => this.live.setsOf(b.groupId))
       .filter((x) => x.state === SetState.Called || x.state === SetState.InProgress)
       .sort((a, b) => (a.station?.number ?? 999) - (b.station?.number ?? 999)),
   );
 
   constructor() {
-    const timer = setInterval(() => this.next(1), SLIDE_SECONDS * 1000);
-    const ro = new ResizeObserver(() => this.fit());
-    // The bracket container appears once data is loaded: (re)observe whenever it changes.
-    effect(() => {
-      const box = this.fitBox()?.nativeElement;
-      const inner = this.fitInner()?.nativeElement;
-      ro.disconnect();
-      if (box) ro.observe(box);
-      if (inner) ro.observe(inner);
-    });
+    const measure = () => this.win.set({ w: window.innerWidth, h: window.innerHeight });
+    window.addEventListener('resize', measure);
+    this.wake();
     inject(DestroyRef).onDestroy(() => {
-      clearInterval(timer);
-      ro.disconnect();
+      window.removeEventListener('resize', measure);
+      clearTimeout(this.chromeTimer);
     });
   }
 
-  private fit() {
-    const box = this.fitBox()?.nativeElement;
-    const inner = this.fitInner()?.nativeElement;
-    if (!box || !inner) return;
-    // offsetWidth/Height ignore the transform, so this measures natural size.
-    const s = Math.min(1.6, box.clientWidth / inner.offsetWidth, box.clientHeight / inner.offsetHeight);
-    this.scale.set(Number.isFinite(s) && s > 0 ? s : 1);
+  protected wake() {
+    this.chrome.set(true);
+    clearTimeout(this.chromeTimer);
+    this.chromeTimer = setTimeout(() => this.chrome.set(false), 3000);
   }
 
+  protected show(groupId: string | null) {
+    void this.router.navigate([], { queryParams: { view: groupId }, replaceUrl: true });
+  }
+
+  /** Arrow keys step through overview → each bracket → overview. */
   protected next(d: number) {
-    const n = this.slides().length || 1;
-    this.index.update((i) => (i + d + n) % n);
+    const ids = [null, ...this.brackets().map((b) => b.groupId)];
+    const i = Math.max(0, ids.indexOf(this.current()?.groupId ?? null));
+    this.show(ids[(i + d + ids.length) % ids.length]);
   }
 
   protected onKey(e: KeyboardEvent) {

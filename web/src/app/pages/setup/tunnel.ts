@@ -9,7 +9,7 @@ import { SessionService } from '../../core/session.service';
     <section class="tunnel">
       <h2>Players from anywhere</h2>
       <p class="muted">
-        Lets players report results and play the ladder over mobile data, not only on the venue Wi-Fi.
+        Lets players play the ladder and join events over mobile data, not only on the venue Wi-Fi.
         BetterStartGG opens a free Cloudflare tunnel (no account needed) and shows its address and QR code
         on the home page and the projector. TO tools stay on the venue network.
       </p>

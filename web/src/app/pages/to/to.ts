@@ -4,9 +4,11 @@ import { FormsModule } from '@angular/forms';
 import { RouterLink } from '@angular/router';
 import { LiveService } from '../../core/live.service';
 import { SessionService } from '../../core/session.service';
-import { ActionKind, AuditEntry, OutboxItem, ReportPayload, SetData, SetState, StationInfo } from '../../core/models';
+import { ActionKind, AuditEntry, OutboxItem, ReportPayload, SetClaim, SetData, SetState, StationInfo } from '../../core/models';
+import { describeClaim } from '../../shared/claims';
 import { isByeSet } from '../../bracket/layout';
 import { ReportForm } from '../../shared/report-form';
+import { planStations } from './plan';
 
 interface GroupRef {
   groupId: string;
@@ -22,6 +24,8 @@ export interface Row {
   names: string[];
   /** Newest unfinished outbox action for this set. */
   open?: OutboxItem;
+  /** Ready sets only: players already called or playing in another set. */
+  busyNames?: string[];
 }
 
 const OPEN = new Set(['pending', 'conflict', 'failed']);
@@ -121,7 +125,17 @@ export class ToDashboard {
           else waiting++;
       }
     }
-    ready.sort(byCallOrder);
+    // Round robin and pools: a player can be ready in one set while still
+    // playing another. Flag those sets and call free players first.
+    const playingNow = new Set<string>();
+    for (const r of [...called, ...playing]) {
+      for (const sl of r.set.slots ?? []) if (sl.entrant) playingNow.add(String(sl.entrant.id));
+    }
+    for (const r of ready) {
+      const b = (r.set.slots ?? []).filter((sl) => sl.entrant && playingNow.has(String(sl.entrant.id)));
+      r.busyNames = b.length ? b.map((sl) => sl.entrant!.name ?? '?') : undefined;
+    }
+    ready.sort((a, b) => Number(!!a.busyNames) - Number(!!b.busyNames) || byCallOrder(a, b));
     called.sort(byCallOrder);
     playing.sort((a, b) => (a.set.startedAt ?? 0) - (b.set.startedAt ?? 0));
     done.sort((a, b) => (b.set.completedAt ?? 0) - (a.set.completedAt ?? 0));
@@ -155,6 +169,10 @@ export class ToDashboard {
         return 'Start';
       case 'reset':
         return 'Reset';
+      case 'uncall':
+        return 'Back to ready';
+      case 'unstart':
+        return 'Back to called';
       case 'station':
         return `Station ${(it.payload as { number?: number }).number ?? '?'}`;
       case 'report': {
@@ -182,11 +200,61 @@ export class ToDashboard {
     return !err;
   }
 
-  /** Call a set and put it on the lowest free station (if it has none yet). */
-  protected async call(row: Row) {
-    const free = this.stations().find((s) => !s.set);
-    if ((await this.act(row, 'call')) && !row.set.station && free) await this.act(row, 'station', undefined, free.station);
+  protected claimOf(row: Row): SetClaim | undefined {
+    return this.live.claimFor(row.group.groupId, row.set.identifier ?? String(row.set.id));
   }
+
+  protected describeClaim(c: SetClaim, row: Row) {
+    return describeClaim(c, row.set);
+  }
+
+  /** Confirm a player's report (sends it to start.gg) or reject it. */
+  protected async confirmClaim(row: Row, ok: boolean) {
+    this.busy.set(row.key);
+    this.error.set('');
+    const err = await this.session.post('/api/claims/confirm', {
+      groupId: row.group.groupId,
+      identifier: row.set.identifier ?? String(row.set.id),
+      ok,
+    });
+    this.busy.set(null);
+    if (err) this.error.set(err);
+  }
+
+  /**
+   * Call (or start) a ready set and put it on its planned station, if any.
+   * Without stations, sets are just called.
+   */
+  protected async go(row: Row, kind: 'call' | 'start') {
+    const st = this.planned().get(row.key);
+    if (!(await this.act(row, kind))) return;
+    this.picked.update((m) => {
+      const n = new Map(m);
+      n.delete(row.key);
+      return n;
+    });
+    if (st && String(row.set.station?.id ?? '') !== String(st.id)) await this.act(row, 'station', undefined, st);
+  }
+
+  protected sameId(a: unknown, b: unknown) {
+    return a != null && b != null && String(a) === String(b);
+  }
+
+  /** The TO's own station choice for a ready set ('' = no station). */
+  protected readonly picked = signal<ReadonlyMap<string, string>>(new Map());
+
+  protected pick(row: Row, stationId: string) {
+    this.picked.update((m) => new Map(m).set(row.key, stationId));
+  }
+
+  /** Station each ready set would be called to; follows stations as they free up. */
+  protected readonly planned = computed(() =>
+    planStations(
+      this.columns()[0].rows.map((r) => ({ key: r.key, ownStation: r.set.station?.id })),
+      this.stations().map((s) => ({ station: s.station, busy: !!s.set })),
+      this.picked(),
+    ),
+  );
 
   protected assign(row: Row, stationId: string) {
     const st = this.stations().find((s) => s.station.id === stationId);

@@ -1,9 +1,10 @@
 import { Component, computed, inject, signal } from '@angular/core';
 import { LiveService } from '../../core/live.service';
 import { SessionService } from '../../core/session.service';
-import { OutboxItem, ReportPayload, SetData, SetState } from '../../core/models';
-import { describeSlot, isByeSet } from '../../bracket/layout';
+import { ReportPayload, SetClaim, SetData, SetState } from '../../core/models';
 import { ReportForm } from '../../shared/report-form';
+import { describeClaim } from '../../shared/claims';
+import { describeSlot, isByeSet } from '../../bracket/layout';
 
 interface MySet {
   key: string;
@@ -13,27 +14,27 @@ interface MySet {
   /** My slot index in the set. */
   me: number;
   opponent: string;
-  open?: OutboxItem;
 }
 
 /**
- * Player page (phones, via QR code): log in with start.gg, see your current
- * and next set, report your result. Reports go out with your own login.
+ * Player page: log in with start.gg, join an event that has not started,
+ * see your current and next set and report it. A report goes to start.gg
+ * once the opponent (or a TO) confirms it.
  */
 @Component({
-  selector: 'app-report',
+  selector: 'app-join',
   imports: [ReportForm],
   template: `
     @if (session.me(); as me) {
       @if (!me.loggedIn) {
         <section class="center">
-          <h1>Join and report</h1>
+          <h1>Join an event</h1>
           @if (me.loginConfigured) {
             <p>Log in with your start.gg account to join an event, see your matches and report results.</p>
-            <button type="button" class="big" (click)="session.login('player', '/report')">Log in with start.gg</button>
-            <p class="muted small">Your login stays on this device. You can also report in the start.gg app as usual.</p>
+            <button type="button" class="big" (click)="session.login('player', '/join')">Log in with start.gg</button>
+            <p class="muted small">Your login stays on this device.</p>
           } @else {
-            <p class="muted">Login is not set up at this event. Report in the start.gg app, or tell the TO.</p>
+            <p class="muted">Login is not set up at this event. Register on start.gg, or tell the TO.</p>
           }
         </section>
       } @else {
@@ -76,12 +77,20 @@ interface MySet {
             </div>
             <div class="vs">vs <strong>{{ m.opponent }}</strong></div>
             <div class="muted small">{{ m.eventName }} · {{ m.set.fullRoundText }}</div>
-            @if (m.open) {
-              <p class="sync" [class.bad]="m.open.status !== 'pending'">
-                {{ m.open.status === 'pending' ? 'Sending your result to start.gg…' : 'The TO is checking this result.' }}
-              </p>
-            } @else if (reporting() === m.key) {
-              <app-report-form [set]="m.set" (report)="report(m, $event)" (cancel)="reporting.set(null)" />
+            @let c = claimOf(m);
+            @if (reporting() === m.key) {
+              <app-report-form [set]="m.set" [allowDq]="false" (report)="report(m, $event)" (cancel)="reporting.set(null)" />
+            } @else if (c?.state === 'disputed') {
+              <p class="claim bad">{{ c!.tag }} reported {{ describe(c!, m) }}; {{ c!.disputedBy }} disagrees. The TO decides.</p>
+            } @else if (c && mine(c, m)) {
+              <p class="claim">You reported {{ describe(c, m) }}. Waiting for {{ m.opponent }} to confirm.</p>
+              <button type="button" class="ghost" (click)="reporting.set(m.key)">Change</button>
+            } @else if (c) {
+              <p class="claim">{{ c.tag }} reported <strong>{{ describe(c, m) }}</strong>. Is that right?</p>
+              <div class="row">
+                <button type="button" class="big" [disabled]="busy()" (click)="confirm(m, true)">Yes, confirm</button>
+                <button type="button" class="big ghost" [disabled]="busy()" (click)="confirm(m, false)">No</button>
+              </div>
             } @else {
               <button type="button" class="big" (click)="reporting.set(m.key)">Report result</button>
             }
@@ -106,9 +115,6 @@ interface MySet {
             <div class="done" [class.won]="won(m)">
               <span>{{ won(m) ? 'Won' : 'Lost' }} vs {{ m.opponent }}</span>
               <span class="muted">{{ score(m) }}</span>
-              @if (m.open) {
-                <span class="muted small">{{ m.open.status === 'pending' ? 'sending…' : 'TO checking' }}</span>
-              }
             </div>
           }
         }
@@ -130,24 +136,67 @@ interface MySet {
     .set.waiting { opacity: .8; }
     .set.join { border-left-color: var(--accent); }
     .ok { color: var(--ok); }
+    .claim { margin: .6rem 0 .2rem; }
+    .claim.bad { color: var(--warn); }
+    .row { display: flex; gap: .6rem; }
+    .ghost { background: transparent; border: 1px solid var(--border); color: var(--text); }
     .status { display: flex; justify-content: space-between; font-weight: 700; text-transform: uppercase; font-size: .85rem; letter-spacing: .04em; }
     .station { color: var(--text); }
     .vs { font-size: 1.3rem; margin: .2rem 0; }
-    .sync { margin: .6rem 0 0; color: var(--warn); }
-    .sync.bad { color: var(--bad); }
     h2 { font-size: 1rem; margin-top: 1.5rem; }
     .done { display: flex; gap: .6rem; padding: .4rem 0; border-top: 1px solid var(--border); }
     .done.won span:first-child { color: var(--ok); }
   `,
 })
-export class ReportPage {
+export class JoinPage {
   protected readonly live = inject(LiveService);
   protected readonly session = inject(SessionService);
   protected readonly SetState = SetState;
-  protected readonly reporting = signal<string | null>(null);
   protected readonly error = signal('');
   protected readonly joining = signal<string | null>(null);
   protected readonly joined = signal('');
+  protected readonly reporting = signal<string | null>(null);
+  protected readonly busy = signal(false);
+
+  protected claimOf(m: MySet): SetClaim | undefined {
+    return this.live.claimFor(m.groupId, m.set.identifier ?? String(m.set.id));
+  }
+
+  /** The claim is my own report. */
+  protected mine(c: SetClaim, m: MySet) {
+    return String(m.set.slots?.[m.me]?.entrant?.id) === c.entrantId;
+  }
+
+  protected describe(c: SetClaim, m: MySet) {
+    return describeClaim(c, m.set);
+  }
+
+  protected async report(m: MySet, r: ReportPayload) {
+    this.error.set('');
+    const res = await this.session.request<{ result: string }>('POST', '/api/claims', {
+      groupId: m.groupId,
+      identifier: m.set.identifier ?? String(m.set.id),
+      report: { winnerId: r.winnerId, scores: r.scores },
+    });
+    if (res.error) {
+      this.error.set(res.error);
+      return;
+    }
+    this.reporting.set(null);
+    if (res.data?.result === 'disputed') this.error.set(`${m.opponent} reported a different result. The TO decides.`);
+  }
+
+  protected async confirm(m: MySet, ok: boolean) {
+    this.error.set('');
+    this.busy.set(true);
+    const err = await this.session.post('/api/claims/confirm', {
+      groupId: m.groupId,
+      identifier: m.set.identifier ?? String(m.set.id),
+      ok,
+    });
+    this.busy.set(false);
+    if (err) this.error.set(err);
+  }
 
   /** Events that have not started and that I am not in yet. */
   protected readonly joinable = computed(() => {
@@ -179,11 +228,6 @@ export class ReportPage {
     const done: MySet[] = [];
     if (!mine.size) return { now, waiting, done };
 
-    const open = new Map<string, OutboxItem>();
-    for (const it of this.live.outbox()?.items ?? []) {
-      const k = `${it.groupId}|${it.identifier}`;
-      if (['pending', 'conflict', 'failed'].includes(it.status) && !open.has(k)) open.set(k, it);
-    }
     const myEvents = new Set((me?.entrants ?? []).map((e) => e.eventId));
     for (const e of this.live.events()) {
       if (!myEvents.has(e.id)) continue;
@@ -205,7 +249,6 @@ export class ReportPage {
               set: s,
               me: idx,
               opponent: other?.entrant?.name ?? (other ? describeSlot(other, byId) : '?'),
-              open: open.get(key),
             };
             if (s.state === SetState.Completed) done.push(m);
             else if (other?.entrant) now.push(m);
@@ -219,13 +262,6 @@ export class ReportPage {
     done.sort((a, b) => (b.set.completedAt ?? 0) - (a.set.completedAt ?? 0));
     return { now, waiting, done };
   });
-
-  protected async report(m: MySet, r: ReportPayload) {
-    this.error.set('');
-    const err = await this.session.act({ kind: 'report', groupId: m.groupId, identifier: m.set.identifier ?? m.set.id, report: r });
-    if (err) this.error.set(err);
-    else this.reporting.set(null);
-  }
 
   protected won(m: MySet) {
     const e = m.set.slots?.[m.me]?.entrant;

@@ -31,8 +31,11 @@ var publicRoutes = []string{
 	"GET /auth/login",
 	"GET /auth/callback",
 	"POST /auth/logout",
-	"POST /api/actions", // players report their own sets (TO rights are dropped)
+	"POST /auth/finish",
 	"POST /api/join",
+	"GET /api/claims",
+	"POST /api/claims",
+	"POST /api/claims/confirm",
 	"GET /api/ladder",
 	"POST /api/ladder/{id}/queue",
 	"DELETE /api/ladder/queue",
@@ -150,6 +153,7 @@ func (s *Server) fullState(w http.ResponseWriter, r *http.Request) {
 		ev("status", s.Poller.Status()),
 		ev("tournament", s.Poller.Snapshot()),
 		ev("outbox", s.Actions.Snapshot(r.Context())),
+		ev("claims", s.Actions.Claims(r.Context())),
 		ev("ladder", s.Ladder.State()),
 		ev("tunnel", s.Tunnel.Status()),
 	}})

@@ -5,7 +5,8 @@ It runs from a USB stick on the venue laptop and serves the venue network:
 
 - **TO dashboard**: call, start, report, DQ and reset sets, all from one screen.
 - **Live brackets** for stream and projector screens.
-- **Phone reporting**: players log in with their own start.gg account.
+- **Players on phones**: log in with their own start.gg account; report bracket sets (the opponent or a TO confirms
+  before it goes to start.gg) and queue, play and report ladder matches.
 
 Every action is written back to start.gg, so the official bracket stays correct. When venue internet drops, actions queue locally and sync later.
 
@@ -56,5 +57,6 @@ TOs and players log in with their own start.gg account (OAuth). Register an OAut
 redirect URI `https://dan-bu.github.io/BetterStartGG/callback.html`, then enter client ID and secret on the
 setup page (on the laptop) or put `STARTGG_CLIENT_ID` / `STARTGG_CLIENT_SECRET` in `.env`.
 With `STARTGG_TOKEN` set, the laptop itself counts as TO without logging in (development only).
-The TO dashboard is at `/to`. Players report their own sets at `/report` (QR code on the home page and projector screen);
-reports are sent with the player's own start.gg login. If start.gg refuses it, the TO can retry it with their login.
+The TO dashboard is at `/to`. The QR code on the home page and projector screen opens the ladder (`/ladder`).
+At `/join` players join events that have not started, see their matches and report them: the result waits until the
+opponent confirms it (or reports the same) or a TO confirms it on the dashboard or in the bracket; a disagreement goes to the TO.

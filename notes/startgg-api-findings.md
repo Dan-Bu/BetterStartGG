@@ -92,3 +92,12 @@ Phase group state: 1 = not started, 2 = started. It **stays 2 after resetting al
   player's login first and falls back to the TO's.
 - **No "start bracket" mutation.** Verified earlier: `markSetCalled` on a set of an unstarted group starts the group
   (preview IDs become real).
+
+## OAuth on phones with the start.gg app installed (2026-12-08)
+
+The start.gg app can take over the login link: the player confirms in the app, and the app opens the
+redirect (our relay → `/auth/callback`) in the phone's default browser, not in the browser that started
+the login. That browser has no nonce cookie. `/auth/callback` then finishes the code exchange but asks
+"Log in as <tag>?" before creating the session (`POST /auth/finish`), so a login link alone can't log
+someone into another person's account. The signed state carries its start time; logins older than
+10 minutes are refused either way.

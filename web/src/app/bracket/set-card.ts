@@ -5,7 +5,16 @@ import { describeSlot } from './layout';
 @Component({
   selector: 'app-set-card',
   template: `
-    <div class="card" [class]="stateClass()">
+    <div
+      class="card"
+      [class]="stateClass()"
+      [class.pickable]="canPick()"
+      [attr.role]="canPick() ? 'button' : null"
+      [attr.tabindex]="canPick() ? 0 : null"
+      [attr.title]="canPick() ? 'Report or change this set' : null"
+      (click)="canPick() && pick.emit(set())"
+      (keydown.enter)="canPick() && pick.emit(set())"
+    >
       <div class="meta">
         <span class="ident">{{ set().identifier }}</span>
         @if (set().station?.number) {
@@ -43,6 +52,12 @@ export class SetCard {
   readonly seedEdit = input(false);
   /** A player was dropped on another: swap these seed IDs. */
   readonly seedSwap = output<{ from: string; to: string }>();
+  /** Sets with both players can be clicked (TO: report). */
+  readonly pickable = input(false);
+  readonly pick = output<SetData>();
+  protected readonly canPick = computed(
+    () => this.pickable() && !this.seedEdit() && (this.set().slots ?? []).filter((s) => s.entrant).length === 2,
+  );
   protected readonly dropTarget = signal<number | null>(null);
 
   protected readonly slots = computed(() => {

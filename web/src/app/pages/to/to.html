@@ -81,6 +81,18 @@
                       <span class="sc">{{ score(r.set, $index) }}</span>
                     </div>
                   }
+                  @if (claimOf(r); as c) {
+                    <div class="claim" [class.bad]="c.state === 'disputed'">
+                      <span>
+                        {{ c.tag }} reported {{ describeClaim(c, r) }}{{ c.state === 'disputed' ? '; ' + c.disputedBy + ' disagrees' : ', waiting for the opponent' }}
+                      </span>
+                      <button type="button" [disabled]="busy() === r.key" (click)="confirmClaim(r, true)">Confirm</button>
+                      <button type="button" class="ghost" [disabled]="busy() === r.key" (click)="confirmClaim(r, false)">Reject</button>
+                    </div>
+                  }
+                  @if (r.busyNames) {
+                    <p class="busy-note">{{ r.busyNames.join(' and ') }} {{ r.busyNames.length > 1 ? 'are' : 'is' }} still in another set</p>
+                  }
                   @if (reporting() === r.key) {
                     <app-report-form [set]="r.set" (report)="act(r, 'report', $event)" (cancel)="reporting.set(null)" />
                   } @else {
@@ -88,10 +100,23 @@
                       @switch (col.id) {
                         @case ('ready') {
                           @if (stations().length) {
-                            <ng-container *ngTemplateOutlet="stationPick; context: { $implicit: r }" />
+                            <select
+                              class="stn-pick"
+                              (change)="pick(r, $any($event.target).value)"
+                              [disabled]="busy() === r.key"
+                              aria-label="Station to call to"
+                              title="Station it is called to (follows free stations unless you pick one)"
+                            >
+                              <option value="" [selected]="!planned().get(r.key)">No station</option>
+                              @for (s of stations(); track s.station.id) {
+                                <option [value]="s.station.id" [selected]="sameId(planned().get(r.key)?.id, s.station.id)" [disabled]="!!s.set">
+                                  Station {{ s.station.number }}{{ s.set ? ' (busy)' : '' }}
+                                </option>
+                              }
+                            </select>
                           }
-                          <button type="button" [disabled]="busy() === r.key" (click)="call(r)">Call</button>
-                          <button type="button" class="alt" [disabled]="busy() === r.key" (click)="act(r, 'start')">Start</button>
+                          <button type="button" [disabled]="busy() === r.key" (click)="go(r, 'call')">Call</button>
+                          <button type="button" class="alt" [disabled]="busy() === r.key" (click)="go(r, 'start')">Start</button>
                           <button type="button" class="alt" (click)="reporting.set(r.key)">Report</button>
                         }
                         @case ('called') {
@@ -101,10 +126,12 @@
                           }
                           <button type="button" class="alt" [disabled]="busy() === r.key" (click)="act(r, 'start')">Start</button>
                           <button type="button" (click)="reporting.set(r.key)">Report</button>
+                          <button type="button" class="ghost" [disabled]="busy() === r.key" title="Not called after all: back to Ready to call" (click)="act(r, 'uncall')">↩ Ready</button>
                         }
                         @case ('playing') {
                           <span class="since muted">{{ since(r.set.startedAt) }}</span>
                           <button type="button" (click)="reporting.set(r.key)">Report</button>
+                          <button type="button" class="ghost" [disabled]="busy() === r.key" title="Not playing yet: back to Called" (click)="act(r, 'unstart')">↩ Called</button>
                         }
                         @case ('done') {
                           <button type="button" class="ghost" [disabled]="busy() === r.key" (click)="act(r, 'reset')">Reset</button>
@@ -210,14 +237,13 @@
 <ng-template #stationPick let-r>
   <select
     class="stn-pick"
-    [value]="r.set.station?.id ?? ''"
     (change)="assign(r, $any($event.target).value)"
     [disabled]="busy() === r.key"
     aria-label="Station"
   >
-    <option value="" disabled>Station…</option>
+    <option value="" disabled [selected]="!r.set.station">Station…</option>
     @for (s of stations(); track s.station.id) {
-      <option [value]="s.station.id" [disabled]="s.set && s.set.key !== r.key">
+      <option [value]="s.station.id" [selected]="sameId(r.set.station?.id, s.station.id)" [disabled]="s.set && s.set.key !== r.key">
         {{ s.station.number }}{{ s.set && s.set.key !== r.key ? ' (busy)' : '' }}
       </option>
     }

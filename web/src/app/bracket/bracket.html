@@ -16,19 +16,38 @@
           <div class="col-title" [style.left.px]="t.x" [style.width.px]="tree.cardW">{{ t.text }}</div>
         }
         @for (p of side.sets; track p.set.identifier ?? p.set.id) {
-          <app-set-card class="placed" [style.left.px]="p.x" [style.top.px]="p.y" [set]="p.set" [setsById]="byId()" [seedEdit]="seedEdit()" (seedSwap)="seedSwap.emit($event)" />
+          <app-set-card class="placed" [style.left.px]="p.x" [style.top.px]="p.y" [set]="p.set" [setsById]="byId()" [seedEdit]="seedEdit()" (seedSwap)="seedSwap.emit($event)" [pickable]="pickable()" (pick)="pick.emit($event)" />
         }
       </div>
     </section>
   }
 } @else {
+  @if (roundRobin() && standings().length) {
+    <table class="standings">
+      <thead>
+        <tr><th></th><th>Player</th><th title="Sets won–lost">Sets</th><th title="Games won–lost">Games</th><th title="Sets still to play">Left</th></tr>
+      </thead>
+      <tbody>
+        @for (r of standings(); track r.entrantId; let i = $index) {
+          <tr>
+            <td class="muted">{{ i + 1 }}</td>
+            <td>{{ r.name }}</td>
+            <td>{{ r.setsWon }}–{{ r.setsLost }}</td>
+            <td>{{ r.gamesWon }}–{{ r.gamesLost }}</td>
+            <td class="muted">{{ r.left || '' }}</td>
+          </tr>
+        }
+      </tbody>
+    </table>
+    <p class="muted small">Live order by sets, then games. start.gg's tiebreakers decide the final placing.</p>
+  }
   <div class="columns">
     @for (col of rounds(); track col.key) {
       <div class="col">
         <div class="col-title static">{{ col.title }}</div>
         <div class="col-sets">
           @for (s of col.sets; track s.identifier ?? s.id) {
-            <app-set-card [set]="s" [setsById]="byId()" [seedEdit]="seedEdit()" (seedSwap)="seedSwap.emit($event)" />
+            <app-set-card [set]="s" [setsById]="byId()" [seedEdit]="seedEdit()" (seedSwap)="seedSwap.emit($event)" [pickable]="pickable()" (pick)="pick.emit($event)" />
           }
         </div>
       </div>

@@ -268,3 +268,22 @@ func (s *Server) ladderEndSeason(w http.ResponseWriter, r *http.Request) {
 	_ = s.Store.Audit(r.Context(), identityOf(r).Name, r.RemoteAddr, "ladder-end-season", map[string]any{"ladder": id, "season": l.Season})
 	writeJSON(w, http.StatusOK, s.Ladder.State())
 }
+
+// ladderSeasonCreate adds a named season that season_events ladders book
+// their events into.
+func (s *Server) ladderSeasonCreate(w http.ResponseWriter, r *http.Request) {
+	var body struct {
+		Name string `json:"name"`
+	}
+	if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
+		writeError(w, http.StatusBadRequest, "invalid JSON")
+		return
+	}
+	x, err := s.Ladder.CreateSeason(r.Context(), body.Name)
+	if err != nil {
+		ladderError(w, err)
+		return
+	}
+	_ = s.Store.Audit(r.Context(), identityOf(r).Name, r.RemoteAddr, "ladder-season-create", map[string]any{"season": x.Name})
+	writeJSON(w, http.StatusOK, x)
+}

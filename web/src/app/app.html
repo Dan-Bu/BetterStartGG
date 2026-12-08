@@ -1,37 +1,103 @@
 <header class="bar">
   <a routerLink="/" class="brand">BetterStartGG</a>
-  <nav>
+
+  <!-- Wide screens: links in the bar. -->
+  <nav class="wide">
     @for (e of live.events(); track e.id) {
       <a [routerLink]="['/event', e.id]" routerLinkActive="active">{{ e.name }}</a>
     }
+    @if (live.events().length) {
+      <a routerLink="/join" routerLinkActive="active">My matches</a>
+    }
     @if (live.ladder()?.ladders?.length) {
-      <a routerLink="/ladder" routerLinkActive="active">Ladder</a>
+      <a routerLink="/ladder" routerLinkActive="active" [routerLinkActiveOptions]="{ exact: true }">Ladder</a>
     }
   </nav>
+
   <span class="right">
+    @if (session.isTO()) {
+      <a routerLink="/to" routerLinkActive="active" class="to-link" title="TO dashboard">
+        TO
+        <ng-container *ngTemplateOutlet="pills" />
+      </a>
+    }
     @if (session.me(); as me) {
-      @if (me.isTO) {
-        <a routerLink="/to" routerLinkActive="active" class="to-link">
-          TO
-          @if (live.outbox(); as o) {
-            @if (o.conflicts + o.failed) {
-              <span class="pill bad" title="Conflicts or rejected actions">{{ o.conflicts + o.failed }}</span>
-            } @else if (o.pending) {
-              <span class="pill" title="Waiting to reach start.gg">{{ o.pending }}</span>
-            }
-          }
-        </a>
-      }
-      @if (me.loggedIn) {
-        <span class="me" [title]="'Logged in with start.gg' + (me.isTO ? ' (TO)' : '')">{{ me.name }}</span>
-        <button type="button" class="link" (click)="session.logout()">Log out</button>
-      } @else if (me.loginConfigured && !me.dev) {
-        <button type="button" class="link" (click)="session.login('player')">Log in</button>
-      }
+      <span class="account wide">
+        @if (me.loggedIn) {
+          <span class="me" [title]="'Logged in with start.gg' + (me.isTO ? ' (TO)' : '')">{{ me.name }}</span>
+          <button type="button" class="link" (click)="session.logout()">Log out</button>
+        } @else if (me.loginConfigured && !me.dev) {
+          <button type="button" class="link" (click)="session.login('player')">Log in</button>
+        }
+      </span>
     }
     <span class="dot" [class]="syncState()" title="Sync status"></span>
+    <!-- Phones: everything behind the menu button. -->
+    <button
+      type="button"
+      class="burger"
+      [class.open]="menu()"
+      (click)="menu.set(!menu())"
+      [attr.aria-expanded]="menu()"
+      aria-controls="menu"
+      aria-label="Menu"
+    >
+      <span></span><span></span><span></span>
+    </button>
   </span>
 </header>
+
+@if (menu()) {
+  <div class="backdrop" (click)="menu.set(false)"></div>
+  <nav id="menu" class="menu">
+    @if (live.events().length) {
+      <h2>Brackets</h2>
+      @for (e of live.events(); track e.id) {
+        <a [routerLink]="['/event', e.id]" routerLinkActive="active">{{ e.name }}</a>
+      }
+    }
+    <h2>Players</h2>
+    <a routerLink="/" routerLinkActive="active" [routerLinkActiveOptions]="{ exact: true }">Start page</a>
+    @if (live.events().length) {
+      <a routerLink="/join" routerLinkActive="active">My matches</a>
+    }
+    @if (live.ladder()?.ladders?.length) {
+      <a routerLink="/ladder" routerLinkActive="active" [routerLinkActiveOptions]="{ exact: true }">Play the ladder</a>
+      <a routerLink="/ladders" routerLinkActive="active">Ladder leaderboards</a>
+    }
+    @if (organizer()) {
+      <h2 class="to">Organizer</h2>
+      <a routerLink="/to" routerLinkActive="active">TO dashboard <ng-container *ngTemplateOutlet="pills" /></a>
+      <a routerLink="/setup" routerLinkActive="active">Tournament setup</a>
+      <a routerLink="/ladder/manage" routerLinkActive="active">Manage ladders</a>
+      <a routerLink="/screen">Projector</a>
+    }
+    @if (session.me(); as me) {
+      <div class="account">
+        @if (me.loggedIn) {
+          <span class="muted">Logged in as <strong>{{ me.name }}</strong></span>
+          <button type="button" class="link" (click)="menu.set(false); session.logout()">Log out</button>
+        } @else if (me.loginConfigured && !me.dev) {
+          <button type="button" (click)="session.login('player')">Log in with start.gg</button>
+        }
+      </div>
+    }
+  </nav>
+}
+
+<ng-template #pills>
+  @if (live.claims().length) {
+    <span class="pill" title="Player reports waiting for confirmation">{{ live.claims().length }} reported</span>
+  }
+  @if (live.outbox(); as o) {
+    @if (o.conflicts + o.failed) {
+      <span class="pill bad" title="Conflicts or rejected actions">{{ o.conflicts + o.failed }}</span>
+    } @else if (o.pending) {
+      <span class="pill" title="Waiting to reach start.gg">{{ o.pending }}</span>
+    }
+  }
+</ng-template>
+
 @if (banner(); as b) {
   <div class="banner" [class]="b.kind" role="status">{{ b.text }}</div>
 }

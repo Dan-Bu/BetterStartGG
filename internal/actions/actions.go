@@ -32,6 +32,10 @@ const (
 	KindStart  = "start"
 	KindReport = "report"
 	KindReset  = "reset"
+	// KindUncall takes a called set back to "ready to call".
+	KindUncall = "uncall"
+	// KindUnstart takes a running set back to "called".
+	KindUnstart = "unstart"
 	// KindStation assigns the set to a station (setup).
 	KindStation = "station"
 )
@@ -162,6 +166,9 @@ func (s *Service) Do(ctx context.Context, actor Actor, req Request) (store.Outbo
 	})
 	s.poller.PublishSets(rows)
 	s.publishOutbox(ctx)
+	if req.Kind == KindReport || req.Kind == KindReset {
+		s.dropClaim(ctx, req.GroupID, req.Identifier) // a player's report is settled now
+	}
 	s.Wake()
 	return item, nil
 }
@@ -389,6 +396,52 @@ func (s *Service) send(ctx context.Context, it store.OutboxItem) error {
 		if resp.ResetSet != nil {
 			sets = append(sets, &resp.ResetSet.SetFields)
 		}
+	case KindUncall, KindUnstart:
+		// start.gg has no "uncall"/"unstart": reset the set (it has no
+		// result, so nothing depends on it), then call it again if it
+		// should stay called, and put it back on its station.
+		// Never reset a set someone has reported meanwhile.
+		if !setID.IsPreview() {
+			now, err := startgg.SetByID(ctx, client, setID)
+			if err != nil {
+				return err
+			}
+			if now.Set != nil && deref(now.Set.State) == startgg.SetStateCompleted {
+				return errors.New("start.gg already has a result for this set; not undoing it")
+			}
+		}
+		none := false
+		resp, err := startgg.ResetSet(ctx, client, setID, &none)
+		if err != nil {
+			return err
+		}
+		var cur *startgg.SetFields
+		if resp.ResetSet != nil {
+			cur = &resp.ResetSet.SetFields
+		}
+		if it.Kind == KindUnstart {
+			called, err := startgg.MarkSetCalled(ctx, client, setID)
+			if err != nil {
+				return err
+			}
+			if called.MarkSetCalled != nil {
+				cur = &called.MarkSetCalled.SetFields
+			}
+			var local startgg.SetFields
+			_ = json.Unmarshal(row.Data, &local)
+			if st := local.Station; st != nil && st.Id != nil && cur != nil && (cur.Station == nil || cur.Station.Id == nil) {
+				back, err := startgg.AssignStation(ctx, client, setID, *st.Id)
+				if err != nil {
+					return err
+				}
+				if back.AssignStation != nil {
+					cur = &back.AssignStation.SetFields
+				}
+			}
+		}
+		if cur != nil {
+			sets = append(sets, cur)
+		}
 	case KindStation:
 		var sp StationPayload
 		_ = json.Unmarshal(it.Payload, &sp)
@@ -589,6 +642,14 @@ func validate(set *startgg.SetFields, req Request) error {
 		if state == startgg.SetStateCreated {
 			return fmt.Errorf("%w: nothing to reset", ErrInvalid)
 		}
+	case KindUncall:
+		if state != startgg.SetStateCalled {
+			return fmt.Errorf("%w: only called sets can go back to ready", ErrInvalid)
+		}
+	case KindUnstart:
+		if state != startgg.SetStateInProgress {
+			return fmt.Errorf("%w: only running sets can go back to called", ErrInvalid)
+		}
 	case KindStation:
 		if req.Station == nil || req.Station.StationID == "" {
 			return fmt.Errorf("%w: missing station", ErrInvalid)
@@ -655,6 +716,11 @@ func apply(set *startgg.SetFields, req Request) {
 				sl.Standing = nil
 			}
 		}
+	case KindUncall:
+		set.State = ptr(startgg.SetStateCreated)
+	case KindUnstart:
+		set.State = ptr(startgg.SetStateCalled)
+		set.StartedAt = nil
 	case KindStation:
 		n := req.Station.Number
 		set.Station = &startgg.SetFieldsStationStations{Id: ptr(startgg.ID(req.Station.StationID)), Number: &n}
@@ -673,8 +739,10 @@ func satisfied(kind string, payload json.RawMessage, set *startgg.SetFields) boo
 		return state == startgg.SetStateInProgress || state == startgg.SetStateCompleted
 	case KindReport:
 		return state == startgg.SetStateCompleted && strconv.Itoa(deref(set.WinnerId)) == rp.WinnerID
-	case KindReset:
+	case KindReset, KindUncall:
 		return state == startgg.SetStateCreated
+	case KindUnstart:
+		return state == startgg.SetStateCalled
 	case KindStation:
 		var sp StationPayload
 		_ = json.Unmarshal(payload, &sp)
@@ -690,6 +758,8 @@ func contradicts(it store.OutboxItem, rp *ReportPayload, remote *startgg.SetFiel
 		return false
 	}
 	switch it.Kind {
+	case KindUncall, KindUnstart:
+		return true // reported meanwhile: going back would erase the result
 	case KindReport:
 		return strconv.Itoa(deref(remote.WinnerId)) != rp.WinnerID
 	case KindReset:
@@ -854,22 +924,4 @@ func (s *Service) progress(ctx context.Context, groupID string, incoming []store
 		out = append(out, r)
 	}
 	return out, nil
-}
-
-// Involves reports whether one of the entrants in mine plays in the set.
-func (s *Service) Involves(ctx context.Context, groupID, identifier string, mine []string) bool {
-	row, err := s.store.GetSet(ctx, groupID, identifier)
-	if err != nil {
-		return false
-	}
-	var set startgg.SetFields
-	if json.Unmarshal(row.Data, &set) != nil {
-		return false
-	}
-	for _, id := range entrantIDs(&set) {
-		if contains(mine, id) {
-			return true
-		}
-	}
-	return false
 }

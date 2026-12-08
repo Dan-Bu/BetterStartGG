@@ -307,11 +307,11 @@ func TestSeasonEventsPoints(t *testing.T) {
 	f.play(id, "1", "3")
 	rows, err := f.s.FinishEvent(ctx, id, "")
 	must(t, err)
-	if len(rows) != 3 || rows[0].UserID != "1" || rows[0].Points != 25 || rows[1].Points != 20 {
+	if len(rows) != 3 || rows[0].UserID != "1" || rows[0].Points != 20 || rows[1].Points != 16 {
 		t.Fatalf("points %+v", rows)
 	}
 	v := f.s.State().Ladders[0]
-	if !v.EventFinished || v.BookedSeason != winter.ID || v.SeasonName != "Winter 2026" || len(v.SeasonPoints) != 3 || v.SeasonPoints[0].Points != 25 {
+	if !v.EventFinished || v.BookedSeason != winter.ID || v.SeasonName != "Winter 2026" || len(v.SeasonPoints) != 3 || v.SeasonPoints[0].Points != 20 {
 		t.Fatalf("view %+v", v)
 	}
 
@@ -325,9 +325,9 @@ func TestSeasonEventsPoints(t *testing.T) {
 	_, err = f.s.FinishEvent(ctx, id, "")
 	must(t, err)
 	sp := f.s.State().Ladders[0].SeasonPoints
-	// Event 1: P1 1st (25), P3 2nd on rating (lost to a stronger P1: 20), P2 3rd (16).
-	// Event 2: P2 1st (25), P1 2nd (20). Totals: P1 45, P2 41, P3 20.
-	if len(sp) != 3 || sp[0].UserID != "1" || sp[0].Points != 45 || sp[1].Points != 41 || sp[2].Points != 20 || sp[0].Events != 2 {
+	// Event 1: P1 1st (20), P3 2nd on rating (lost to a stronger P1: 16), P2 3rd (13).
+	// Event 2: P2 1st (20), P1 2nd (16). Totals: P1 36, P2 33, P3 16.
+	if len(sp) != 3 || sp[0].UserID != "1" || sp[0].Points != 36 || sp[1].Points != 33 || sp[2].Points != 16 || sp[0].Events != 2 {
 		t.Fatalf("season points %+v", sp)
 	}
 	if ss := f.s.State().Seasons; len(ss) != 1 || ss[0].Events != 2 {
@@ -342,12 +342,12 @@ func TestSeasonEventsPoints(t *testing.T) {
 	_, err = f.s.FinishEvent(ctx, id, "")
 	must(t, err)
 	st := f.s.State()
-	if sp := st.Ladders[0].SeasonPoints; len(sp) != 2 || sp[0].UserID != "2" || sp[0].Points != 25 {
+	if sp := st.Ladders[0].SeasonPoints; len(sp) != 2 || sp[0].UserID != "2" || sp[0].Points != 20 {
 		t.Fatalf("spring %+v", sp)
 	}
 	pts, err := f.st.LadderSeasonPoints(ctx, winter.ID)
 	must(t, err)
-	if len(pts) != 3 || pts[0].Points != 25 || pts[0].Events != 1 {
+	if len(pts) != 3 || pts[0].Points != 20 || pts[0].Events != 1 {
 		t.Fatalf("winter after the move %+v", pts)
 	}
 	if st.Seasons[0].ID != spring.ID || st.Seasons[0].Events != 1 || st.Seasons[1].Events != 1 {
@@ -408,5 +408,36 @@ func TestClosingEmptiesQueueAndRestartCancelsOffers(t *testing.T) {
 	}
 	if s2.State().Ladders[0].Participation != 2 {
 		t.Fatal("settings not stored")
+	}
+}
+
+// Players who joined but have not played yet are listed (unranked, at the
+// starting rating), but get no event points.
+func TestNewcomersOnLeaderboard(t *testing.T) {
+	f := newFixture(t)
+	ctx := context.Background()
+	x, err := f.s.CreateSeason(ctx, "Winter")
+	must(t, err)
+	l, err := f.s.CreateLadder(ctx, LadderInput{Name: "SF6", Mode: ModeSeasonEvents, SeasonID: &x.ID, Open: boolp(true)})
+	must(t, err)
+	f.play(l.ID, "1", "2")
+	must(t, f.s.Join(ctx, who("3"), l.ID))
+
+	check := func(s *Service) {
+		t.Helper()
+		st := s.State().Ladders[0].Standings
+		if len(st) != 3 || st[0].Place != 1 || st[1].Place != 2 || st[2].UserID != "3" || st[2].Place != 0 || st[2].Rating != 1500 {
+			t.Fatalf("standings %+v", st)
+		}
+	}
+	check(f.s)
+	f.s.Leave("3")
+	check(f.s)        // still listed after leaving the queue
+	check(f.reload()) // and after a restart
+
+	rows, err := f.s.FinishEvent(ctx, l.ID, "")
+	must(t, err)
+	if len(rows) != 2 {
+		t.Fatalf("points for players without a match: %+v", rows)
 	}
 }

@@ -145,6 +145,7 @@ button.link {
   }
   footer {
     display: flex;
+    flex-wrap: wrap;
     gap: 0.35rem;
     justify-content: flex-end;
     align-items: center;
@@ -291,4 +292,24 @@ button.ghost {
 .notice {
   margin: 0 0 0.5rem;
   color: var(--ok);
+}
+
+.busy-note {
+  margin: 0.25rem 0 0;
+  font-size: 0.8rem;
+  color: var(--warn);
+}
+
+.claim {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.3rem 0.5rem;
+  margin-top: 0.35rem;
+  padding: 0.35rem 0.5rem;
+  border-radius: 6px;
+  font-size: 0.85rem;
+  background: color-mix(in srgb, var(--accent) 12%, transparent);
+  span { flex-basis: 100%; }
+  &.bad { background: color-mix(in srgb, var(--warn) 15%, transparent); }
+  button { padding: 0.2rem 0.6rem; }
 }

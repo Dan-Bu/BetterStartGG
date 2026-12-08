@@ -62,11 +62,12 @@ const (
 	baseGap   = 100.0
 	gapPerSec = 15.0
 	// A rematch against the last opponent waits until both waited this long.
-	rematchAfter = 45 * time.Second
+	rematchAfter = 2 * time.Minute
 )
 
-// DefaultPoints are the points per place in season_events mode.
-var DefaultPoints = []int{25, 20, 16, 13, 11, 10, 9, 8, 7, 6, 5, 4, 3, 2, 1}
+// DefaultPoints are the points per place in season_events mode: the top 10
+// score, everyone else who played gets the participation points (default 1).
+var DefaultPoints = []int{20, 16, 13, 11, 9, 7, 5, 4, 3, 2}
 
 // Errors returned to the API.
 var (
@@ -530,7 +531,7 @@ func (s *Service) FinishEvent(ctx context.Context, id int64, scope string) ([]st
 	if scope == "" {
 		scope = s.scopeOf(l)
 	}
-	standings := s.standingsLocked(l, scope)
+	standings := s.standingsLocked(l, scope, false)
 	if len(standings) == 0 {
 		return nil, invalid("nobody has played a ladder match at this event yet")
 	}
@@ -613,6 +614,16 @@ func (s *Service) Join(ctx context.Context, who Who, ladderID int64) error {
 	s.dropQueue(func(e *queueEntry) bool { return e.UserID == who.UserID })
 	s.seen[who.UserID] = s.now()
 	s.queue = append(s.queue, &queueEntry{LadderID: ladderID, UserID: who.UserID, Tag: who.Tag, Since: s.now()})
+	// First time in this ladder (season / event): list them on the
+	// leaderboard right away, at the starting rating.
+	scope := s.scopeOf(l)
+	if _, ok := s.ratings[ratingKey{l.ID, l.Season, scope, who.UserID}]; !ok {
+		r := s.ratingLocked(l.ID, l.Season, scope, Player{UserID: who.UserID, Tag: who.Tag})
+		r.LastAt = s.now().Unix()
+		if err := s.store.SaveRating(ctx, *r); err != nil {
+			log.Printf("ladder: save rating: %v", err)
+		}
+	}
 	s.matchmakeLocked(ctx)
 	s.publishLocked()
 	return nil
@@ -1032,7 +1043,7 @@ type QueueEntry struct {
 
 // Standing is a place in a ladder.
 type Standing struct {
-	Place  int    `json:"place"`
+	Place  int    `json:"place"` // 0: joined, no match played yet
 	UserID string `json:"userId"`
 	Tag    string `json:"tag"`
 	Rating int    `json:"rating"`
@@ -1107,10 +1118,7 @@ func (s *Service) stateLocked() State {
 				v.Queue = append(v.Queue, QueueEntry{UserID: e.UserID, Tag: e.Tag, Since: e.Since.UnixMilli()})
 			}
 		}
-		v.Standings = s.standingsLocked(l, v.Scope)
-		if len(v.Standings) > 100 {
-			v.Standings = v.Standings[:100]
-		}
+		v.Standings = s.standingsLocked(l, v.Scope, true)
 		if l.Mode == ModeSeasonEvents {
 			v.BookedSeason, _ = s.store.LadderEventBooked(context.Background(), l.ID, v.Scope)
 			v.EventFinished = v.BookedSeason != 0
@@ -1128,12 +1136,19 @@ func (s *Service) stateLocked() State {
 	return st
 }
 
-// standingsLocked ranks players with at least one counted match.
-func (s *Service) standingsLocked(l *Ladder, scope string) []Standing {
-	var rows []*store.RatingRow
+// standingsLocked ranks players with at least one counted match. With
+// newcomers, players who joined but have not played yet follow, unranked
+// (place 0), at their starting rating.
+func (s *Service) standingsLocked(l *Ladder, scope string, newcomers bool) []Standing {
+	var rows, fresh []*store.RatingRow
 	for k, r := range s.ratings {
-		if k.ladder == l.ID && k.season == l.Season && k.scope == scope && r.Wins+r.Losses > 0 {
+		if k.ladder != l.ID || k.season != l.Season || k.scope != scope {
+			continue
+		}
+		if r.Wins+r.Losses > 0 {
 			rows = append(rows, r)
+		} else if newcomers {
+			fresh = append(fresh, r)
 		}
 	}
 	sort.Slice(rows, func(i, j int) bool {
@@ -1149,9 +1164,13 @@ func (s *Service) standingsLocked(l *Ladder, scope string) []Standing {
 		}
 		return a.Tag < b.Tag
 	})
-	out := make([]Standing, len(rows))
+	out := make([]Standing, 0, len(rows)+len(fresh))
 	for i, r := range rows {
-		out[i] = Standing{Place: i + 1, UserID: r.UserID, Tag: r.Tag, Rating: int(math.Round(r.Rating)), Wins: r.Wins, Losses: r.Losses}
+		out = append(out, Standing{Place: i + 1, UserID: r.UserID, Tag: r.Tag, Rating: int(math.Round(r.Rating)), Wins: r.Wins, Losses: r.Losses})
+	}
+	sort.Slice(fresh, func(i, j int) bool { return strings.ToLower(fresh[i].Tag) < strings.ToLower(fresh[j].Tag) })
+	for _, r := range fresh {
+		out = append(out, Standing{UserID: r.UserID, Tag: r.Tag, Rating: int(math.Round(r.Rating))})
 	}
 	return out
 }

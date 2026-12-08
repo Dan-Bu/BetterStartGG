@@ -278,3 +278,52 @@ func identifyWith(s *Service, rec *httptest.ResponseRecorder) Identity {
 	id, _ := s.Identify(r)
 	return id
 }
+
+// On phones the start.gg app often opens the return link in another browser
+// (no nonce cookie there). The login then needs a "yes, log me in here".
+func TestLoginBackInAnotherBrowser(t *testing.T) {
+	s, _ := newTest(t, "tournament/x", `null`)
+	host, remote := "192.168.1.20:8420", "192.168.1.55:5000"
+	req := httptest.NewRequest("GET", "http://"+host+"/auth/login?role=player&next=/join", nil)
+	req.RemoteAddr = remote
+	rec := httptest.NewRecorder()
+	s.Login(rec, req)
+	loc, _ := url.Parse(rec.Header().Get("Location"))
+	state := loc.Query().Get("state")
+
+	// Callback without the nonce cookie: a confirmation page, no session yet.
+	cb := httptest.NewRequest("GET", "http://"+host+"/auth/callback?code=good&state="+url.QueryEscape(state), nil)
+	cb.RemoteAddr = remote
+	out := httptest.NewRecorder()
+	s.Callback(out, cb)
+	if out.Code != http.StatusOK || !strings.Contains(out.Body.String(), "Log in as Daigo?") {
+		t.Fatalf("confirm page: %d %s", out.Code, out.Body)
+	}
+	for _, c := range out.Result().Cookies() {
+		if c.Name == SessionCookie && c.Value != "" {
+			t.Fatal("logged in without confirmation")
+		}
+	}
+	_, after, _ := strings.Cut(out.Body.String(), `name="t" value="`)
+	token, _, _ := strings.Cut(after, `"`)
+
+	finish := func() *httptest.ResponseRecorder {
+		r := httptest.NewRequest("POST", "http://"+host+"/auth/finish", strings.NewReader(url.Values{"t": {token}}.Encode()))
+		r.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+		r.RemoteAddr = remote
+		rec := httptest.NewRecorder()
+		s.Finish(rec, r)
+		return rec
+	}
+	done := finish()
+	if done.Code != http.StatusFound || done.Header().Get("Location") != "/join" {
+		t.Fatalf("finish: %d %s", done.Code, done.Body)
+	}
+	if id := identifyWith(s, done); id.Name != "Daigo" || id.IsTO {
+		t.Fatalf("identity %+v", id)
+	}
+	// The confirmation works once.
+	if again := finish(); again.Code != http.StatusBadRequest {
+		t.Fatalf("second finish: %d", again.Code)
+	}
+}

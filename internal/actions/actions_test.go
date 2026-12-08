@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -546,5 +547,101 @@ func TestCallsOnUnstartedGroupUseRealIDs(t *testing.T) {
 	defer e.fake.mu.Unlock()
 	if got := strings.Join(e.fake.setIDs, ","); got != "preview_9_A,900B" {
 		t.Fatalf("mutations went to %s, want preview_9_A,900B", got)
+	}
+}
+
+// fakeSetFlow makes the fake change sets the way start.gg does for call,
+// start, station and reset (reset also takes the station away).
+func (e *env) fakeSetFlow() {
+	e.fake.mutate = func(op string, s map[string]any) {
+		switch op {
+		case "MarkSetCalled":
+			s["state"] = float64(startgg.SetStateCalled)
+		case "MarkSetInProgress":
+			s["state"] = float64(startgg.SetStateInProgress)
+		case "AssignStation":
+			s["station"] = map[string]any{"id": "77", "number": 3}
+		case "ResetSet":
+			s["state"] = float64(startgg.SetStateCreated)
+			delete(s, "station")
+		}
+	}
+}
+
+func TestUnstartAndUncall(t *testing.T) {
+	e := setup(t)
+	e.fakeSetFlow()
+	ctx := context.Background()
+	for _, r := range []Request{
+		{Kind: KindCall, GroupID: "g1", Identifier: "A"},
+		{Kind: KindStation, GroupID: "g1", Identifier: "A", Station: &StationPayload{StationID: "77", Number: 3}},
+		{Kind: KindStart, GroupID: "g1", Identifier: "A"},
+	} {
+		if _, err := e.svc.Do(ctx, to, r); err != nil {
+			t.Fatal(err)
+		}
+	}
+	e.drain(t)
+	// Uncall needs a called set.
+	if _, err := e.svc.Do(ctx, to, Request{Kind: KindUncall, GroupID: "g1", Identifier: "A"}); !errors.Is(err, ErrInvalid) {
+		t.Fatalf("uncall of a running set: %v", err)
+	}
+
+	// Playing → called: back on its station.
+	before := len(e.fake.callList())
+	it, err := e.svc.Do(ctx, to, Request{Kind: KindUnstart, GroupID: "g1", Identifier: "A"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if s := e.state(t, "A"); deref(s.State) != startgg.SetStateCalled || s.StartedAt != nil {
+		t.Fatalf("local state %d, started %v", deref(s.State), s.StartedAt)
+	}
+	e.drain(t)
+	if cur, _ := e.store.OutboxByID(ctx, it.ID); cur.Status != store.OutboxDone {
+		t.Fatalf("status %s (%s)", cur.Status, cur.LastError)
+	}
+	if got := e.fake.callList()[before:]; fmt.Sprint(got) != "[SetByID ResetSet MarkSetCalled AssignStation]" {
+		t.Fatalf("calls %v", got)
+	}
+	if s := e.state(t, "A"); deref(s.State) != startgg.SetStateCalled || s.Station == nil || deref(s.Station.Number) != 3 {
+		t.Fatalf("after unstart: state %d station %+v", deref(s.State), s.Station)
+	}
+
+	// Called → ready to call.
+	if _, err := e.svc.Do(ctx, to, Request{Kind: KindUncall, GroupID: "g1", Identifier: "A"}); err != nil {
+		t.Fatal(err)
+	}
+	e.drain(t)
+	if s := e.state(t, "A"); deref(s.State) != startgg.SetStateCreated {
+		t.Fatalf("after uncall: state %d", deref(s.State))
+	}
+}
+
+// A result reported on start.gg meanwhile is never reset away.
+func TestUnstartKeepsRemoteResult(t *testing.T) {
+	e := setup(t)
+	e.fakeSetFlow()
+	ctx := context.Background()
+	if _, err := e.svc.Do(ctx, to, Request{Kind: KindStart, GroupID: "g1", Identifier: "A"}); err != nil {
+		t.Fatal(err)
+	}
+	e.drain(t)
+	id := e.state(t, "A").Id
+	e.fake.mu.Lock()
+	e.fake.current[string(*id)]["state"] = float64(startgg.SetStateCompleted)
+	e.fake.mu.Unlock()
+
+	it, err := e.svc.Do(ctx, to, Request{Kind: KindUnstart, GroupID: "g1", Identifier: "A"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	e.drain(t)
+	if cur, _ := e.store.OutboxByID(ctx, it.ID); cur.Status != store.OutboxFailed {
+		t.Fatalf("status %s, want failed", cur.Status)
+	}
+	for _, c := range e.fake.callList() {
+		if c == "ResetSet" {
+			t.Fatal("reset a set start.gg shows as completed")
+		}
 	}
 }

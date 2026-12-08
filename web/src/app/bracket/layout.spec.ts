@@ -1,5 +1,5 @@
 import { SetData } from '../core/models';
-import { describeSlot, elbow, isByeSet, layoutElimination, layoutTree } from './layout';
+import { describeSlot, elbow, isByeSet, layoutElimination, layoutTree, poolStandings } from './layout';
 import fixture from './fixtures/double-elim-6.json';
 
 // Real start.gg data: 6 entrants, double elimination (23 sets incl. byes).
@@ -104,5 +104,25 @@ describe('layoutTree lines', () => {
   it('connects single-feeder matches with straight, centered lines', () => {
     // E → F (Winners Final → Grand Final) is level: straight line.
     expect(winners.edges.filter((e) => !e.d.includes('Q')).length).toBeGreaterThanOrEqual(3);
+  });
+});
+
+describe('poolStandings', () => {
+  const p = (id: number, name: string, score: number | null = null) =>
+    ({ entrant: { id, name }, standing: score == null ? null : { placement: null, stats: { score: { value: score } } } }) as never;
+  const set = (ident: string, a: unknown, b: unknown, winnerId: number | null) =>
+    ({ id: ident, identifier: ident, round: 1, winnerId, slots: [a, b] }) as unknown as SetData;
+
+  it('ranks by sets, then game difference, and counts sets left', () => {
+    const t = poolStandings([
+      set('A', p(1, 'Ann', 2), p(2, 'Bob', 0), 1),
+      set('B', p(3, 'Cid', 2), p(4, 'Dee', 1), 3),
+      set('C', p(1, 'Ann', 1), p(3, 'Cid', 2), 3),
+      set('D', p(2, 'Bob', 2), p(4, 'Dee', 0), 2),
+      set('E', p(1, 'Ann'), p(4, 'Dee'), null),
+      set('F', p(2, 'Bob', -1), p(3, 'Cid', 0), 2), // DQ: counts the set, not the games
+    ]);
+    expect(t.map((r) => `${r.name} ${r.setsWon}-${r.setsLost}`)).toEqual(['Cid 2-1', 'Bob 2-1', 'Ann 1-1', 'Dee 0-2']);
+    expect(t.find((r) => r.name === 'Ann')!.left).toBe(1);
   });
 });

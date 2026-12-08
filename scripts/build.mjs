@@ -120,17 +120,22 @@ DURING THE EVENT
 ----------------
 - TO dashboard (/to): Call (puts the set on the next free station), Start,
   Report, Reset. Search players with "/".
-- Projector: "Projector mode" on the home page, F for fullscreen.
-- Players: they scan the QR code on the home page or projector, log in
-  with their own start.gg account and report their own sets.
+- Projector: "Projector mode" on the home page, F for fullscreen. Move
+  the mouse to pick a view: Overview (all brackets on one screen) or one
+  bracket. Arrow keys switch too; bookmark the address to keep a view.
+- Players: the QR code on the home page and projector opens the ladder.
+  "My matches" on the home page: players join events and report their
+  sets. A report waits until the opponent confirms it (or a TO does: TO
+  dashboard or click the set in the bracket). Disagreements go to the TO.
 
 LADDER (optional)
 ----------------
 Ladders (home page, on the laptop) -> create one per game: best of 5 by
 default, and a mode:
   Season           one rating per player until you end the season
-  Season of events fresh ratings each event; press "Award points" at the
-                   end of the night, points add up over the season
+  Season of events fresh ratings each event; pick a season (or add one,
+                   e.g. "Winter 2026/27"), press "Award points" at the
+                   end of the night; points add up over that season
   Event only       fresh ratings each event, nothing kept
 Open the queue. Players open /ladder (QR code on the projector), log in,
 tap Queue; when a match is found their phone rings and both have 30
@@ -146,7 +151,7 @@ Tournament setup -> "Players from anywhere" -> On. BetterStartGG starts a
 free Cloudflare tunnel (no account; the first time it downloads
 Cloudflare's cloudflared, about 40 MB, into the data folder) and shows
 an https address and QR code on the home page and projector. Players
-can then report and play the ladder over mobile data. TO tools stay on
+can then play the ladder over mobile data. TO tools stay on
 the venue Wi-Fi. The address changes on every start; it stays on until
 you switch it off.
 

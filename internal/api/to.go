@@ -21,7 +21,7 @@ func identityOf(r *http.Request) auth.Identity {
 	return id
 }
 
-// loggedIn requires any start.gg login (players report their own sets).
+// loggedIn requires any start.gg login (players: ladder, joining events).
 func (s *Server) loggedIn(h http.HandlerFunc) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		id, ok := s.identify(r)
@@ -127,21 +127,6 @@ func (s *Server) doAction(w http.ResponseWriter, r *http.Request) {
 	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
 		writeError(w, http.StatusBadRequest, "invalid JSON")
 		return
-	}
-	if id := identityOf(r); !id.IsTO {
-		// Players may only report sets they play in.
-		if req.Kind != actions.KindReport || (req.Report != nil && req.Report.Force) {
-			writeError(w, http.StatusForbidden, "players can only report results")
-			return
-		}
-		var mine []string
-		for _, e := range s.Poller.EntrantsOfUser(id.UserID) {
-			mine = append(mine, e.EntrantID)
-		}
-		if !s.Actions.Involves(r.Context(), req.GroupID, req.Identifier, mine) {
-			writeError(w, http.StatusForbidden, "you can only report your own sets")
-			return
-		}
 	}
 	it, err := s.Actions.Do(r.Context(), actor(r), req)
 	if errors.Is(err, actions.ErrInvalid) {

@@ -2,6 +2,7 @@ package store
 
 import (
 	"context"
+	"database/sql"
 	"encoding/json"
 	"errors"
 	"path/filepath"
@@ -141,5 +142,48 @@ func TestSessions(t *testing.T) {
 	_ = s.DeleteSession(ctx, "h1")
 	if _, err := s.SessionByHash(ctx, "h1"); !errors.Is(err, ErrNotFound) {
 		t.Fatal("not deleted")
+	}
+}
+
+// Points from before named seasons (version 3) move into a season named
+// after their ladder.
+func TestMigrateLadderPointsToNamedSeasons(t *testing.T) {
+	ctx := context.Background()
+	path := filepath.Join(t.TempDir(), "m.db")
+	db, err := sql.Open("sqlite", "file:"+path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	old := &Store{db: db}
+	if err := old.migrateTo(ctx, 3); err != nil {
+		t.Fatal(err)
+	}
+	for _, q := range []string{
+		`INSERT INTO ladders(id, data) VALUES(7, '{"name":"SF6","mode":"season_events","season":2}')`,
+		`INSERT INTO ladder_points VALUES(7, 2, 'tournament/a', 'u1', 'Alpha', 1, 25)`,
+		`INSERT INTO ladder_points VALUES(7, 2, 'tournament/a', 'u2', 'Bravo', 2, 20)`,
+		`INSERT INTO ladder_finished VALUES(7, 2, 'tournament/a', 100)`,
+	} {
+		if _, err := db.ExecContext(ctx, q); err != nil {
+			t.Fatal(err)
+		}
+	}
+	db.Close()
+
+	st, err := Open(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer st.Close()
+	seasons, err := st.LadderSeasons(ctx)
+	if err != nil || len(seasons) != 1 || seasons[0].Name != "SF6 season 2" || seasons[0].OldLadder != 7 || seasons[0].OldSeason != 2 {
+		t.Fatalf("seasons %+v %v", seasons, err)
+	}
+	pts, err := st.LadderSeasonPoints(ctx, seasons[0].ID)
+	if err != nil || len(pts) != 2 || pts[0].Tag != "Alpha" || pts[0].Points != 25 {
+		t.Fatalf("points %+v %v", pts, err)
+	}
+	if booked, _ := st.LadderEventBooked(ctx, 7, "tournament/a"); booked != seasons[0].ID {
+		t.Fatalf("booked %d", booked)
 	}
 }

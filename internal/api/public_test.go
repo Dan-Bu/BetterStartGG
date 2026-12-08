@@ -68,6 +68,7 @@ func TestTunnelBlocksTORoutes(t *testing.T) {
 		{"POST", "/api/tunnel"},
 		{"GET", "/api/stream"},
 		{"POST", "/api/ladder/matches/1/resolve"},
+		{"POST", "/api/actions"}, // bracket results: start.gg app only
 	} {
 		if rec := do(pub, c.method, c.path, `{}`, visitor); rec.Code != http.StatusNotFound {
 			t.Errorf("%s %s through tunnel: %d", c.method, c.path, rec.Code)
@@ -130,5 +131,38 @@ func TestLimiter(t *testing.T) {
 	}
 	if n != 3 || !l.allow("b") {
 		t.Fatalf("allowed %d", n)
+	}
+}
+
+// The login confirmation page posts a plain form; with no-referrer pages
+// browsers send "Origin: null", so Sec-Fetch-Site decides.
+func TestOriginNullFormPost(t *testing.T) {
+	s := newPublicTest(t)
+	post := func(hdr map[string]string) int {
+		r := httptest.NewRequest("POST", "http://192.168.1.20:8420/auth/finish", strings.NewReader("t=x"))
+		r.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+		r.RemoteAddr = "192.168.1.55:5000"
+		for k, v := range hdr {
+			r.Header.Set(k, v)
+		}
+		rec := httptest.NewRecorder()
+		s.ServeHTTP(rec, r)
+		return rec.Code
+	}
+	// Passes the origin check (then fails: unknown login, 400).
+	if code := post(map[string]string{"Origin": "null", "Sec-Fetch-Site": "same-origin"}); code != http.StatusBadRequest {
+		t.Fatalf("same-origin form post: %d", code)
+	}
+	if code := post(map[string]string{"Origin": "http://192.168.1.20:8420"}); code != http.StatusBadRequest {
+		t.Fatalf("own origin: %d", code)
+	}
+	for _, hdr := range []map[string]string{
+		{"Origin": "null"},
+		{"Origin": "null", "Sec-Fetch-Site": "cross-site"},
+		{"Origin": "https://evil.example", "Sec-Fetch-Site": "same-origin"},
+	} {
+		if code := post(hdr); code != http.StatusForbidden {
+			t.Fatalf("%v: %d", hdr, code)
+		}
 	}
 }

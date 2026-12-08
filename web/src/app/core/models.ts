@@ -183,29 +183,47 @@ export interface LadderView {
   points: number[];
   participation: number;
   season: number;
+  /** Named season the events are booked into (season_events). */
+  seasonId?: number;
+  seasonName?: string;
   open: boolean;
   scope: string;
   eventName?: string;
+  /** This event's points are booked (into bookedSeason). */
   eventFinished: boolean;
+  bookedSeason?: number;
   queue: { userId: string; tag: string; since: number }[];
   standings: LadderStanding[];
   seasonPoints?: LadderPoints[];
+}
+
+/** Named season that ladder events are booked into. */
+export interface LadderSeason {
+  id: number;
+  name: string;
+  /** Ladder events booked into it. */
+  events: number;
 }
 
 export interface LadderState {
   /** Server time (Unix ms) when this state was made. */
   now: number;
   ladders: LadderView[];
+  /** Newest first. */
+  seasons: LadderSeason[];
   matches: LadderMatch[];
   recent: LadderMatch[];
 }
+
+/** Points per place a new season_events ladder starts with (same as the server). */
+export const DEFAULT_LADDER_POINTS = [20, 16, 13, 11, 9, 7, 5, 4, 3, 2];
 
 export const LADDER_MODES: { mode: LadderMode; label: string; hint: string }[] = [
   { mode: 'season', label: 'Season', hint: 'One rating per player until you end the season.' },
   {
     mode: 'season_events',
     label: 'Season of events',
-    hint: 'Fresh ratings every event; ladder places give points that add up over the season.',
+    hint: 'Fresh ratings every event; ladder places give points, booked into a season you pick, that add up over that season.',
   },
   { mode: 'event', label: 'Event only', hint: 'Fresh ratings every event; nothing is kept.' },
 ];
@@ -241,7 +259,7 @@ export interface Me {
   entrants: { eventId: string; entrantId: string; name: string }[];
 }
 
-export type ActionKind = 'call' | 'start' | 'report' | 'reset' | 'station';
+export type ActionKind = 'call' | 'start' | 'report' | 'reset' | 'station' | 'uncall' | 'unstart';
 
 export interface ReportPayload {
   winnerId: string;
@@ -249,6 +267,20 @@ export interface ReportPayload {
   scores?: Record<string, number>;
   isDQ?: boolean;
   force?: boolean;
+}
+
+/** A bracket result a player reported; sent to start.gg once the opponent or a TO confirms. */
+export interface SetClaim {
+  groupId: string;
+  identifier: string;
+  userId: string;
+  /** The reporter's entrant in the set. */
+  entrantId: string;
+  tag: string;
+  report: ReportPayload;
+  state: 'pending' | 'disputed';
+  disputedBy?: string;
+  createdAt: number;
 }
 
 export interface ActionRequest {

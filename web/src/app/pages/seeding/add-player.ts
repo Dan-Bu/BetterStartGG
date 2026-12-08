@@ -26,7 +26,7 @@ const attendeesUrl = (tournamentSlug: string) => `https://www.start.gg/admin/${t
   template: `
     <h2>Add a player</h2>
     <p class="muted small">
-      Players can also join themselves: QR code on the home page → log in → Join.
+      Players can also join themselves: home page → Join an event → log in → Join.
     </p>
     <div class="row">
       <input
