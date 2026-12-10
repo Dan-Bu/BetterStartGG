@@ -57,7 +57,7 @@ func afterStart(cmd *exec.Cmd) error {
 	}
 	defer windows.CloseHandle(p)
 	if err := windows.AssignProcessToJobObject(j, p); err != nil {
-		return fmt.Errorf("tie cloudflared to BetterStartGG: %w", err)
+		return fmt.Errorf("tie cloudflared to Callout: %w", err)
 	}
 	return nil
 }

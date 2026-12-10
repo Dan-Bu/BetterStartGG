@@ -47,6 +47,9 @@ func (s *Service) StartGroup(ctx context.Context, actor Actor, groupID string) (
 	}
 
 	all := s.stations()
+	if s.stationsFor != nil {
+		all = s.stationsFor(groupID, all)
+	}
 	free := s.freeStations(ctx, all)
 	n := len(opening)
 	if len(all) > 0 {
@@ -137,6 +140,11 @@ func abs(n int) int {
 		return -n
 	}
 	return n
+}
+
+// SetStationFilter decides which stations a group's sets are called to.
+func (s *Service) SetStationFilter(f func(groupID string, all []Station) []Station) {
+	s.stationsFor = f
 }
 
 // stations of the configured tournament, by number.

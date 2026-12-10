@@ -23,7 +23,7 @@ async function call<T>(url: string, body?: unknown): Promise<T> {
       body: JSON.stringify(body),
     });
   } catch {
-    throw new Error('Cannot reach the BetterStartGG server.');
+    throw new Error('Cannot reach the Callout server.');
   }
   const data = await res.json().catch(() => ({}));
   if (!res.ok) throw new Error(data.error ?? `Error ${res.status}`);
@@ -41,7 +41,7 @@ async function copy(text: string): Promise<boolean> {
 
 /**
  * Adding an event: start.gg's API cannot create one, so it is created on
- * start.gg; BetterStartGG detects it and adds the phases from a template.
+ * start.gg; Callout detects it and adds the phases from a template.
  */
 @Component({
   selector: 'app-setup-create',
@@ -53,7 +53,7 @@ async function copy(text: string): Promise<boolean> {
         @switch (ev().step) {
           @case ('form') {
             <p class="lead">
-              start.gg's API cannot create events. You create it on start.gg (name and game), then BetterStartGG adds the
+              start.gg's API cannot create events. You create it on start.gg (name and game), then Callout adds the
               brackets from a template.
             </p>
             <form class="row" (ngSubmit)="startEvent(ov)">
@@ -119,28 +119,12 @@ async function copy(text: string): Promise<boolean> {
       input[type='number'] {
         width: 4rem;
       }
-      select {
-        font: inherit;
-        padding: 0.45rem;
-        background: var(--bg);
-        color: var(--text);
-        border: 1px solid var(--border);
-        border-radius: 6px;
-      }
     }
     .small {
       font-size: 0.85rem;
     }
     .ok {
       color: var(--ok);
-    }
-    button.ghost {
-      background: none;
-      border: 1px solid var(--border);
-      color: var(--muted);
-    }
-    button.alt {
-      background: var(--border);
     }
   `,
 })

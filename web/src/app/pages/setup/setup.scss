@@ -8,19 +8,24 @@
   display: flex;
   align-items: center;
   gap: 0.75rem;
+  justify-content: flex-start;
   text-align: left;
-  padding: 0.6rem 0.75rem;
+  font-size: 1rem;
+  font-weight: 400;
+  padding: 0.65rem 0.8rem;
   background: var(--bg);
   color: var(--text);
   border: 1px solid var(--border);
-  border-radius: 8px;
+  border-radius: var(--radius);
 
   &:hover:not(:disabled) {
-    border-color: var(--accent);
+    border-color: var(--border-strong);
+    background: var(--surface-2);
   }
-  &.active {
-    border-color: var(--accent);
-    background: color-mix(in srgb, var(--accent) 15%, var(--bg));
+  &.active,
+  &.active:hover:not(:disabled) {
+    border-color: rgb(123 107 255 / 0.6);
+    background: var(--accent-soft);
   }
   &.past {
     opacity: 0.6;
@@ -62,8 +67,7 @@ img,
 .manual {
   margin: 1rem 0 0;
   summary {
-    cursor: pointer;
-    color: var(--accent);
+    color: var(--accent-hover);
   }
   form {
     display: flex;
@@ -101,24 +105,8 @@ img,
   summary .error {
     margin-left: 0.4rem;
   }
-  summary {
-    cursor: pointer;
-  }
   code {
-    background: var(--bg);
-    padding: 0.15rem 0.4rem;
-    border-radius: 4px;
     user-select: all;
-  }
-  .small {
-    font-size: 0.85rem;
-  }
-  button.link {
-    background: none;
-    border: 0;
-    padding: 0;
-    color: var(--accent);
-    text-decoration: underline;
   }
 }
 
@@ -132,6 +120,3 @@ img,
   }
 }
 
-.ok {
-  color: var(--ok);
-}

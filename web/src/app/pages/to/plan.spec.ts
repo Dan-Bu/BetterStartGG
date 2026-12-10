@@ -25,6 +25,11 @@ describe('planStations', () => {
     expect(nums(planStations([{ key: 'a' }], [st(1)], new Map([['a', '']])))).toEqual({ a: null });
   });
 
+  it("uses the event's own stations before shared ones", () => {
+    const stations = [{ ...st(1), rank: 1 }, { ...st(5), rank: 0 }];
+    expect(nums(planStations([{ key: 'a' }, { key: 'b' }], stations, new Map()))).toEqual({ a: 5, b: 1 });
+  });
+
   it('is empty without stations', () => {
     expect(planStations([{ key: 'a' }], [], new Map()).size).toBe(0);
   });

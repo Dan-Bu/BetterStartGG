@@ -13,7 +13,10 @@ import { SessionService } from '../../core/session.service';
   selector: 'app-home',
   imports: [RouterLink],
   template: `
-    <h1>{{ live.snapshot()?.overview?.name ?? 'BetterStartGG' }}</h1>
+    <h1>{{ live.snapshot()?.overview?.name ?? 'Callout' }}</h1>
+    @if (when(); as w) {
+      <p class="when">{{ w }}</p>
+    }
 
     <section class="part players">
       <h2>Players</h2>
@@ -83,6 +86,12 @@ import { SessionService } from '../../core/session.service';
             <strong>Projector</strong>
             <span>Brackets, matches on now and the ladder for a big screen</span>
           </a>
+          @if (bracketSetupUrl(); as url) {
+            <a class="tile external" [href]="url" target="_blank" rel="noopener">
+              <strong>Bracket setup on start.gg</strong>
+              <span>Restart a phase to change seeding after a bracket started. If start.gg asks you to log in, click again afterwards.</span>
+            </a>
+          }
         </div>
 
         @if (info.info.value(); as i) {
@@ -126,29 +135,46 @@ import { SessionService } from '../../core/session.service';
   `,
   styles: `
     :host { display: block; max-width: 72rem; }
-    .part { border-radius: 12px; padding: 1.25rem 1.5rem 1.5rem; margin-bottom: 1.5rem; }
-    .players { background: var(--surface); border: 1px solid var(--border); border-top: 3px solid var(--accent); }
-    .organizer { border: 1px dashed var(--border); border-top: 3px solid var(--warn);
-                 background: repeating-linear-gradient(135deg, transparent 0 14px, rgba(255, 255, 255, .015) 14px 28px); }
-    h2 { margin: 0 0 1rem; font-size: 1.2rem; display: flex; align-items: center; gap: .6rem; }
-    h3 { margin: 1.5rem 0 .6rem; font-size: .8rem; text-transform: uppercase; letter-spacing: .06em; color: var(--muted); }
-    .tag { font-size: .7rem; font-weight: 600; text-transform: uppercase; letter-spacing: .06em; color: var(--warn);
-           border: 1px solid currentColor; border-radius: 999px; padding: .1rem .5rem; }
+    h1 { margin-bottom: .2rem; }
+    .when { margin: 0 0 1.25rem; color: var(--muted); font-size: .9rem; }
+    @media (max-width: 30rem) {
+      .part { padding: 1rem .95rem 1.1rem; border-radius: var(--radius); margin-bottom: 1rem; }
+      .tiles { gap: .55rem; }
+      .tile { padding: .85rem .95rem; }
+    }
+    .part { border-radius: var(--radius-lg); padding: 1.3rem 1.5rem 1.5rem; margin-bottom: 1.5rem; }
+    .players { background: var(--surface); border: 1px solid var(--border); box-shadow: var(--shadow);
+               background-image: linear-gradient(180deg, rgb(123 107 255 / .07), transparent 9rem); }
+    .organizer { border: 1px dashed var(--border-strong);
+                 background: repeating-linear-gradient(135deg, transparent 0 14px, rgb(255 181 71 / .018) 14px 28px); }
+    h2 { margin: 0 0 1rem; font-size: 1.15rem; display: flex; align-items: center; gap: .6rem; }
+    h2::before { content: ''; width: .55rem; height: .55rem; border-radius: 50%; background: var(--accent); box-shadow: 0 0 10px var(--accent); }
+    .organizer h2::before { background: var(--warn); box-shadow: 0 0 10px var(--warn); }
+    h3 { margin: 1.6rem 0 .65rem; font-size: .75rem; font-weight: 700; text-transform: uppercase; letter-spacing: .08em; color: var(--muted); }
+    .tag { font-size: .68rem; font-weight: 700; text-transform: uppercase; letter-spacing: .08em; color: var(--warn);
+           background: rgb(255 181 71 / .1); border: 1px solid rgb(255 181 71 / .35); border-radius: 999px; padding: .1rem .55rem; }
     .tiles { display: grid; gap: .75rem; grid-template-columns: repeat(auto-fill, minmax(15rem, 1fr)); }
-    .tile { display: flex; flex-direction: column; gap: .25rem; padding: .9rem 1rem; border-radius: 8px; text-decoration: none;
-            color: var(--text); background: var(--bg); border: 1px solid var(--border); }
-    .tile:hover, .tile:focus-visible { border-color: var(--accent); outline: none; }
-    .tile strong { display: flex; flex-wrap: wrap; align-items: center; gap: .4rem; }
+    .tile { display: flex; flex-direction: column; gap: .3rem; padding: 1rem 1.1rem; border-radius: var(--radius); text-decoration: none;
+            color: var(--text); background: var(--bg); border: 1px solid var(--border);
+            transition: border-color var(--ease), background-color var(--ease), transform var(--ease); }
+    .tile:hover, .tile:focus-visible { border-color: var(--accent); background: var(--surface-2); transform: translateY(-1px); outline: none; }
+    .tile strong { display: flex; flex-wrap: wrap; align-items: center; gap: .4rem; font-weight: 650; }
+    .tile strong::after { content: '→'; margin-left: auto; color: var(--faint); transition: color var(--ease), transform var(--ease); }
+    .tile:hover strong::after { color: var(--accent-hover); transform: translateX(2px); }
+    .tile.external strong::after { content: '↗'; }
     .tile span { color: var(--muted); font-size: .85rem; }
-    .tile.main { background: color-mix(in srgb, var(--accent) 14%, var(--bg)); border-color: color-mix(in srgb, var(--accent) 45%, var(--border)); }
+    .tile .pill { color: #1a1204; font-size: .7rem; }
+    .tile .pill.bad { color: #fff; }
+    .tile.main { background: linear-gradient(135deg, rgb(123 107 255 / .2), rgb(123 107 255 / .06)); border-color: rgb(123 107 255 / .45); }
+    .tile.main:hover { background: linear-gradient(135deg, rgb(123 107 255 / .28), rgb(123 107 255 / .1)); }
     .organizer .tile:hover { border-color: var(--warn); }
-    .pill { font-size: .7rem; font-weight: 600; color: #111; background: var(--warn); border-radius: 999px; padding: .05rem .45rem; }
-    .pill.bad { background: var(--bad); color: #fff; }
+    .organizer .tile:hover strong::after { color: var(--warn); }
     .small { font-size: .85rem; margin-top: -.3rem; }
     .reach { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem 1rem; color: var(--warn); }
     .qrs { display: flex; flex-wrap: wrap; gap: 1.5rem; }
     figure { margin: 0; text-align: center; font-size: .85rem; }
-    img { background: #fff; padding: .5rem; border-radius: 8px; }
+    figcaption { margin-top: .4rem; color: var(--muted); }
+    img { background: #fff; padding: .5rem; border-radius: var(--radius); }
   `,
 })
 export class Home {
@@ -167,6 +193,16 @@ export class Home {
     const queued = open.reduce((n, l) => n + l.queue.length, 0);
     const names = open.map((l) => l.name).join(', ');
     return `${names}${queued ? ` · ${queued} in queue` : ''}`;
+  });
+  /** Tournament date, e.g. "Sat, 13 Dec". */
+  protected readonly when = computed(() => {
+    const at = this.live.snapshot()?.overview?.startAt;
+    return at ? new Date(at * 1000).toLocaleDateString(undefined, { weekday: 'short', day: 'numeric', month: 'short' }) : '';
+  });
+  /** start.gg's bracket setup page (Restart Phase lives there; the API can't). */
+  protected readonly bracketSetupUrl = computed(() => {
+    const slug = this.live.snapshot()?.overview?.slug;
+    return slug ? `https://www.start.gg/admin/${slug}/bracket-setup` : null;
   });
   /** Outbox conflicts and rejected actions. */
   protected readonly problems = computed(() => {

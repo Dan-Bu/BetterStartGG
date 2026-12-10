@@ -94,10 +94,10 @@ const emptyDraft = (): Draft => ({
   `,
   styles: `
     .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(13rem, 1fr)); gap: .6rem 1rem; }
-    label { display: flex; flex-direction: column; gap: .2rem; font-size: .9rem; }
+    label { display: flex; flex-direction: column; gap: .3rem; font-size: .85rem; font-weight: 600; color: var(--muted); }
+    label input, label select { font-size: .95rem; font-weight: 400; color: var(--text); }
     .wide { grid-column: 1 / -1; }
     .small { font-size: .85rem; margin: 0; }
-    select { font: inherit; padding: .5rem; background: var(--bg); color: var(--text); border: 1px solid var(--border); border-radius: 6px; }
     .error { margin-left: .8rem; }
   `,
 })
@@ -317,24 +317,23 @@ export class LadderEditor {
     </ng-template>
   `,
   styles: `
-    .panel { background: var(--surface); border: 1px solid var(--border); border-radius: 8px; padding: 1rem; margin-bottom: 1rem; }
-    .panel.warn { border-color: var(--warn); }
-    header { display: flex; align-items: baseline; gap: .8rem; flex-wrap: wrap; }
-    h2 { margin: 0 0 .4rem; font-size: 1.15rem; }
-    .toggle { margin-left: auto; background: var(--border); }
-    .toggle.on { background: var(--ok); }
-    .small { font-size: .85rem; }
-    .ok { color: var(--ok); }
-    .warn { color: var(--warn); }
-    .actions { display: flex; gap: .5rem; flex-wrap: wrap; align-items: center; margin: .6rem 0; }
-    .ghost { background: transparent; border: 1px solid var(--border); color: var(--text); }
-    .match { display: flex; gap: .5rem; align-items: center; flex-wrap: wrap; padding: .4rem 0; border-top: 1px solid var(--border); }
+    .panel { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius-lg); padding: 1.15rem 1.35rem;
+             margin-bottom: 1rem; box-shadow: var(--shadow); }
+    .panel.warn { border-color: rgb(255 181 71 / .5); background-image: linear-gradient(180deg, rgb(255 181 71 / .07), transparent 6rem); }
+    header { display: flex; align-items: center; gap: .4rem .8rem; flex-wrap: wrap; margin-bottom: .2rem; }
+    h2 { margin: 0; font-size: 1.15rem; }
+    .toggle { margin-left: auto; background: var(--surface-2); border-color: var(--border); color: var(--muted); }
+    .toggle::before { content: ''; width: .5rem; height: .5rem; border-radius: 50%; background: var(--faint); }
+    .toggle:hover:not(:disabled) { background: #242938; border-color: var(--border-strong); color: var(--text); }
+    .toggle.on, .toggle.on:hover:not(:disabled) { background: rgb(55 211 154 / .12); border-color: rgb(55 211 154 / .45); color: var(--ok); }
+    .toggle.on::before { background: var(--ok); box-shadow: 0 0 8px var(--ok); }
+    .actions { display: flex; gap: .5rem; flex-wrap: wrap; align-items: center; margin: .8rem 0 .2rem; }
+    .match { display: flex; gap: .5rem; align-items: center; flex-wrap: wrap; padding: .5rem 0; border-top: 1px solid var(--border); }
     .match > span { flex: 1; min-width: 14rem; }
-    select { font: inherit; padding: .45rem; background: var(--bg); color: var(--text); border: 1px solid var(--border); border-radius: 6px; }
-    .line { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: .3rem 1rem; padding: .3rem 0; border-top: 1px solid var(--border); }
+    .line { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: .3rem 1rem; padding: .4rem 0;
+            border-top: 1px solid var(--border); }
     .line.voided .res { text-decoration: line-through; color: var(--muted); }
-    .undo { margin-left: .5rem; padding: .15rem .6rem; font-size: .8rem; }
-    .danger:hover { border-color: var(--bad); color: var(--bad); }
+    .undo { margin-left: .5rem; min-height: 1.75rem; padding: .15rem .65rem; font-size: .8rem; }
   `,
 })
 export class LadderManage {

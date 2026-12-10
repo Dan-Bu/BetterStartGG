@@ -81,7 +81,7 @@ export class Setup {
       if (res.ok) this.mine.set(data);
       else this.mineError.set(data.error ?? `Error ${res.status}`);
     } catch {
-      this.mineError.set('Cannot reach the BetterStartGG server.');
+      this.mineError.set('Cannot reach the Callout server.');
     }
   }
 
@@ -146,7 +146,7 @@ export class Setup {
       }
       return data as T;
     } catch {
-      this.error.set('Cannot reach the BetterStartGG server.');
+      this.error.set('Cannot reach the Callout server.');
       return null;
     } finally {
       this.busy.set(false);

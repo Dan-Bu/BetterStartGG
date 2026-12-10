@@ -104,19 +104,20 @@ import { AddPlayer } from './add-player';
     .bar { display: flex; gap: .6rem; align-items: center; flex-wrap: wrap; margin-bottom: .8rem; }
     .small { font-size: .85rem; }
     .ok { color: var(--ok); }
-    .ghost { background: none; border: 1px solid var(--border); color: var(--muted); }
     .list { list-style: none; padding: 0; margin: 0; max-width: 40rem; }
-    li { display: flex; align-items: center; gap: .6rem; padding: .35rem .5rem; border: 1px solid var(--border);
-         border-radius: 6px; margin-bottom: .3rem; background: var(--surface); cursor: grab; }
+    li { display: flex; align-items: center; gap: .6rem; padding: .4rem .6rem; border: 1px solid var(--border);
+         border-radius: var(--radius-sm); margin-bottom: .3rem; background: var(--surface); cursor: grab;
+         transition: border-color var(--ease), background-color var(--ease); }
+    li:hover { border-color: var(--border-strong); }
     .locked li { cursor: default; }
     .locked .grip { visibility: hidden; }
-    li.moved { border-color: var(--accent); }
+    li.moved { border-color: rgb(123 107 255 / .6); background: var(--accent-soft); }
     li.over { border-top: 3px solid var(--accent); }
     .grip { color: var(--muted); }
-    .num { width: 3.4rem; text-align: right; font-variant-numeric: tabular-nums; padding: .25rem .4rem; }
+    .num { width: 3.6rem; min-height: 1.9rem; text-align: right; font-variant-numeric: tabular-nums; padding: .2rem .45rem; }
     .name { flex: 1; font-weight: 600; }
     .arrows { display: flex; gap: .25rem; }
-    .arrows button { padding: .2rem .55rem; }
+    .arrows button { min-height: 1.9rem; padding: .2rem .55rem; }
   `,
 })
 export class SeedingPage {
@@ -169,7 +170,7 @@ export class SeedingPage {
       this.data.set(body);
       this.order.set(body.seeds);
     } catch {
-      this.error.set('Cannot reach the BetterStartGG laptop.');
+      this.error.set('Cannot reach the Callout laptop.');
     }
   }
 

@@ -11,7 +11,7 @@
       "type": "go",
       "request": "launch",
       "mode": "debug",
-      "program": "${workspaceFolder}/cmd/betterstartgg",
+      "program": "${workspaceFolder}/cmd/callout",
       "cwd": "${workspaceFolder}",
       "args": ["-port", "8420", "-no-browser", "-data", "${workspaceFolder}/data"],
       "env": { "BSG_NO_PAUSE": "1" },

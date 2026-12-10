@@ -1,20 +1,58 @@
 import { Injectable, computed, signal } from '@angular/core';
 import { ActionRequest, Me } from './models';
 
+interface StartedLogin {
+  role: 'to' | 'player';
+  next: string;
+  at: number;
+}
+
+const LOGIN_KEY = 'callout.login';
+
+function readStarted(): StartedLogin | null {
+  try {
+    return JSON.parse(localStorage.getItem(LOGIN_KEY) ?? 'null') as StartedLogin | null;
+  } catch {
+    return null;
+  }
+}
+
 /** Login state of this device and calls that need it. */
 @Injectable({ providedIn: 'root' })
 export class SessionService {
   readonly me = signal<Me | null>(null);
   readonly isTO = computed(() => !!this.me()?.isTO);
 
+  /**
+   * A login this device started and that has not come back yet. start.gg
+   * loses the way back when it first has to log the player in on its own
+   * site; the second try then goes straight through.
+   */
+  private readonly started = signal<StartedLogin | null>(readStarted());
+  readonly loginUnfinished = computed(() => {
+    const s = this.started();
+    const me = this.me();
+    return !!s && !!me && !me.loggedIn && Date.now() - s.at < 15 * 60_000;
+  });
+
   constructor() {
     void this.refresh();
+    // Back from start.gg in this tab (or reopened): look again.
+    if (typeof document !== 'undefined') {
+      document.addEventListener('visibilitychange', () => {
+        if (document.visibilityState === 'visible' && this.started()) void this.refresh();
+      });
+    }
   }
 
   async refresh() {
     try {
       const res = await fetch('/api/me');
-      if (res.ok) this.me.set(await res.json());
+      if (res.ok) {
+        const me = (await res.json()) as Me;
+        this.me.set(me);
+        if (me.loggedIn) this.forgetLogin();
+      }
     } catch {
       /* server unreachable; banner shows it */
     }
@@ -22,7 +60,29 @@ export class SessionService {
 
   /** start.gg login; comes back to `next` (default: the current page). */
   login(role: 'to' | 'player', next = location.pathname + location.search) {
+    const s: StartedLogin = { role, next, at: Date.now() };
+    try {
+      localStorage.setItem(LOGIN_KEY, JSON.stringify(s));
+    } catch {
+      /* private mode: no retry hint */
+    }
+    this.started.set(s);
     location.href = `/auth/login?role=${role}&next=${encodeURIComponent(next)}`;
+  }
+
+  /** Second try of an unfinished login, to the same place. */
+  retryLogin() {
+    const s = this.started();
+    if (s) this.login(s.role, s.next);
+  }
+
+  forgetLogin() {
+    try {
+      localStorage.removeItem(LOGIN_KEY);
+    } catch {
+      /* ignore */
+    }
+    this.started.set(null);
   }
 
   async logout() {
@@ -62,7 +122,7 @@ export class SessionService {
       if (res.status === 401) void this.refresh();
       return { error: data?.error ?? `Error ${res.status}` };
     } catch {
-      return { error: 'Cannot reach the BetterStartGG laptop.' };
+      return { error: 'Cannot reach the Callout laptop.' };
     }
   }
 }

@@ -95,12 +95,11 @@ const attendeesUrl = (tournamentSlug: string) => `https://www.start.gg/admin/${t
     .row input { flex: 1; }
     .hit { display: flex; gap: .6rem; align-items: center; padding: .35rem 0; border-top: 1px solid var(--border); }
     .hit span:first-child { flex: 1; }
-    .hit button { padding: .25rem .8rem; }
+    .hit button { min-height: 1.9rem; padding: .25rem .8rem; font-size: .85rem; }
     details { margin-top: .8rem; }
-    summary { cursor: pointer; color: var(--accent); }
+    summary { color: var(--accent-hover); }
     .ok { color: var(--ok); }
     .in { color: var(--ok); min-width: 4.6rem; text-align: center; }
-    button.alt { background: var(--border); }
   `,
 })
 export class AddPlayer {
@@ -158,7 +157,7 @@ export class AddPlayer {
       this.building.set(!!body.building);
       if (body.building) this.timer = setTimeout(() => void this.runSearch(this.query()), 5000);
     } catch {
-      this.show('Cannot reach the BetterStartGG laptop.', true);
+      this.show('Cannot reach the Callout laptop.', true);
     }
   }
 
@@ -176,7 +175,7 @@ export class AddPlayer {
       if (res.ok) this.found.set(body);
       else this.show(body.error ?? `Error ${res.status}`, true);
     } catch {
-      this.show('Cannot reach the BetterStartGG laptop.', true);
+      this.show('Cannot reach the Callout laptop.', true);
     } finally {
       this.busy.set(false);
     }

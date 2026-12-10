@@ -71,6 +71,9 @@ func TestTunnelBlocksTORoutes(t *testing.T) {
 		{"POST", "/api/ladder/matches/1/undo"},
 		{"POST", "/api/ladders/1/reset"},
 		{"POST", "/api/actions"}, // bracket results: start.gg app only
+		{"PUT", "/api/events/1/auto"},
+		{"PUT", "/api/stations/1/event"},
+		{"POST", "/api/schedule/release"},
 	} {
 		if rec := do(pub, c.method, c.path, `{}`, visitor); rec.Code != http.StatusNotFound {
 			t.Errorf("%s %s through tunnel: %d", c.method, c.path, rec.Code)

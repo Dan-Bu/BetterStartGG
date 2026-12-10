@@ -9,10 +9,11 @@ import {
   TournamentSnapshot,
   TunnelStatus,
   SetClaim,
+  ScheduleState,
 } from './models';
 
 /**
- * Live connection to the BetterStartGG server. Holds tournament structure,
+ * Live connection to the Callout server. Holds tournament structure,
  * sync status, the ladder and the sets of every bracket group any view asked
  * for, kept current through the server's event stream (SSE) on the venue
  * network, or by long-polling /api/updates through the internet tunnel
@@ -33,6 +34,8 @@ export class LiveService {
   readonly tunnel = signal<TunnelStatus | null>(null);
   /** Player bracket reports waiting for the opponent or a TO. */
   readonly claims = signal<SetClaim[]>([]);
+  /** Call order, stations per event, automatic mode. */
+  readonly schedule = signal<ScheduleState | null>(null);
 
   /** groupId → identifier → set */
   /** The open claim for a set, if any. */
@@ -85,7 +88,7 @@ export class LiveService {
       if (wasDisconnected) for (const g of this.loaded) void this.fetchGroup(g);
     });
     es.addEventListener('error', () => this.connected.set(false));
-    for (const type of ['status', 'tournament', 'sets', 'outbox', 'claims', 'notice', 'ladder', 'tunnel']) {
+    for (const type of ['status', 'tournament', 'sets', 'outbox', 'claims', 'notice', 'ladder', 'tunnel', 'schedule']) {
       es.addEventListener(type, (e) => this.handle(type, JSON.parse((e as MessageEvent).data)));
     }
   }
@@ -141,6 +144,9 @@ export class LiveService {
         break;
       case 'claims':
         this.claims.set((data as SetClaim[]) ?? []);
+        break;
+      case 'schedule':
+        this.schedule.set(data as ScheduleState);
         break;
       case 'notice': {
         const n = data as { text: string };

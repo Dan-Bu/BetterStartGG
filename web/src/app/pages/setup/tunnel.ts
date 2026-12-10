@@ -10,7 +10,7 @@ import { SessionService } from '../../core/session.service';
       <h2>Players from anywhere</h2>
       <p class="lead">
         Lets players play the ladder and join events over mobile data, not only on the venue Wi-Fi.
-        BetterStartGG opens a free Cloudflare tunnel (no account needed) and shows its address and QR code
+        Callout opens a free Cloudflare tunnel (no account needed) and shows its address and QR code
         on the home page and the projector. TO tools stay on the venue network.
       </p>
       <label class="switch">
@@ -28,14 +28,21 @@ import { SessionService } from '../../core/session.service';
         <p class="error">{{ error() }}</p>
       }
       <p class="muted small">
-        Needs internet at the venue. The address changes every time BetterStartGG starts. The first time, BetterStartGG
+        Needs internet at the venue. The address changes every time Callout starts. The first time, Callout
         downloads Cloudflare's <code>cloudflared</code> (about 40 MB) into its data folder.
       </p>
     </section>
   `,
   styles: `
     .switch { display: flex; align-items: center; gap: .6rem; font-weight: 600; }
-    .switch input { width: 1.2rem; height: 1.2rem; }
+    /* Checkbox drawn as a switch. */
+    .switch input { appearance: none; position: relative; width: 2.6rem; height: 1.5rem; border-radius: 999px; flex: none;
+                    background: var(--surface-2); border: 1px solid var(--border-strong); transition: background-color var(--ease), border-color var(--ease); }
+    .switch input::after { content: ''; position: absolute; top: 2px; left: 2px; width: calc(1.5rem - 6px); height: calc(1.5rem - 6px);
+                           border-radius: 50%; background: var(--muted); transition: transform var(--ease), background-color var(--ease); }
+    .switch input:checked { background: var(--accent); border-color: var(--accent); }
+    .switch input:checked::after { transform: translateX(1.1rem); background: #fff; }
+    .switch input:focus-visible { outline: none; box-shadow: var(--ring); }
     .state { font-weight: normal; color: var(--muted); }
     .state.running { color: var(--ok); }
     .state.error { color: var(--bad); }

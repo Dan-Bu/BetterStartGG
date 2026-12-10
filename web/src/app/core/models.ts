@@ -1,4 +1,4 @@
-// Shapes served by the BetterStartGG server (mirrors startgg.SetFields etc.).
+// Shapes served by the Callout server (mirrors startgg.SetFields etc.).
 
 export type ID = string;
 
@@ -82,6 +82,20 @@ export interface Overview {
 export interface StationInfo {
   id: ID;
   number: number | null;
+}
+
+/** Call order, station split and automatic mode (TO dashboard). */
+export interface ScheduleState {
+  /** Event ID → name of the TO who switched automatic mode on. */
+  auto: Record<string, string>;
+  /** Station ID → event ID, for stations that belong to one event (the rest are shared). */
+  stations: Record<string, string>;
+  /** Event ID → ready sets ("groupId|identifier"), best first. */
+  order: Record<string, string[]>;
+  /** Sets the TO moved back to ready: automatic mode leaves them alone. */
+  held: string[] | null;
+  /** Event ID → why automatic mode calls nothing right now. */
+  notes: Record<string, string>;
 }
 
 export interface SyncConfig {

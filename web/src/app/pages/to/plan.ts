@@ -9,12 +9,13 @@ export interface PlanRow {
 /**
  * Station each ready set (in call order) would be called to: the TO's pick
  * while that station is free, else the set's own station, else the lowest
- * free one. null: none free, or the TO chose none ('' in picks).
+ * free one (own stations before shared). null: none free, or the TO chose
+ * none ('' in picks).
  * Empty when there are no stations at all.
  */
 export function planStations(
   ready: PlanRow[],
-  stations: { station: StationInfo; busy: boolean }[],
+  stations: { station: StationInfo; busy: boolean; rank?: number }[],
   picks: ReadonlyMap<string, string>,
 ): Map<string, StationInfo | null> {
   const plan = new Map<string, StationInfo | null>();
@@ -22,7 +23,8 @@ export function planStations(
   const free = new Map(
     [...stations]
       .filter((s) => !s.busy)
-      .sort((a, b) => (a.station.number ?? 0) - (b.station.number ?? 0))
+      // The event's own stations (rank 0) before shared ones, then by number.
+      .sort((a, b) => (a.rank ?? 0) - (b.rank ?? 0) || (a.station.number ?? 0) - (b.station.number ?? 0))
       .map((s) => [String(s.station.id), s.station]),
   );
   const take = (key: string, id: string) => {

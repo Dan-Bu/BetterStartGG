@@ -1,4 +1,4 @@
-# start.gg schema, introspected 2026-12-06. Regenerate: cd scripts && npm run introspect
+# start.gg schema, introspected 2026-12-10. Regenerate: cd scripts && npm run introspect
 
 """
 [DEPRECATED - Has no effect on public API queries] Specify a query to be read
@@ -2136,9 +2136,30 @@ type Mutation {
   """
   Report set winner or game stats for a H2H bracket set. If winnerId is
   supplied, mark set as complete. gameData parameter will overwrite any existing
-  reported game data.
+  reported game data. To report only the set score (games won by each entrant)
+  without per-game data, pass winnerId with entrant1Score and entrant2Score.
   """
-  reportBracketSet(setId: ID!, winnerId: ID, isDQ: Boolean, gameData: [BracketSetGameDataInput]): [Set]
+  reportBracketSet(
+    setId: ID!
+    winnerId: ID
+    isDQ: Boolean
+    gameData: [BracketSetGameDataInput]
+
+    """
+    Number of games won by the entrant in slotIndex 0 of the set. Reports a
+    set-level score without per-game data (H2H sets only). Requires winnerId and
+    entrant2Score, must be 0 or more, and the winner must have the strictly
+    higher score: ties are not supported. Cannot be combined with gameData or
+    isDQ. Any games already reported on the set are removed. A completed set
+    must be reset with resetSet before it can be reported again.
+    """
+    entrant1Score: Int
+
+    """
+    Number of games won by the entrant in slotIndex 1 of the set. See entrant1Score.
+    """
+    entrant2Score: Int
+  ): [Set]
 
   """Resets set to initial state, can affect other sets and phase groups"""
   resetSet(setId: ID!, resetDependentSets: Boolean): Set

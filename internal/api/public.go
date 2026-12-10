@@ -156,6 +156,7 @@ func (s *Server) fullState(w http.ResponseWriter, r *http.Request) {
 		ev("claims", s.Actions.Claims(r.Context())),
 		ev("ladder", s.Ladder.State()),
 		ev("tunnel", s.Tunnel.Status()),
+		ev("schedule", s.scheduleState()),
 	}})
 }
 

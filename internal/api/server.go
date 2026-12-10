@@ -20,6 +20,7 @@ import (
 	"github.com/Dan-Bu/BetterStartGG/internal/ladder"
 	"github.com/Dan-Bu/BetterStartGG/internal/live"
 	"github.com/Dan-Bu/BetterStartGG/internal/public"
+	"github.com/Dan-Bu/BetterStartGG/internal/schedule"
 	"github.com/Dan-Bu/BetterStartGG/internal/seeding"
 	"github.com/Dan-Bu/BetterStartGG/internal/store"
 	"github.com/Dan-Bu/BetterStartGG/internal/syncer"
@@ -42,9 +43,11 @@ type Deps struct {
 	Poller  *syncer.Poller
 	Auth    *auth.Service
 	Actions *actions.Service
-	Seeding *seeding.Service
-	Ladder  *ladder.Service
-	Tunnel  *tunnel.Manager
+	// Schedule orders ready sets and runs automatic mode (may be nil in tests).
+	Schedule *schedule.Service
+	Seeding  *seeding.Service
+	Ladder   *ladder.Service
+	Tunnel   *tunnel.Manager
 	// BaseCtx lives as long as the app (the tunnel runs within it).
 	BaseCtx context.Context
 }
@@ -98,6 +101,11 @@ func New(d Deps) *Server {
 	s.mux.Handle("POST /api/phases/{id}/swap", s.toOnly(s.phaseSwap))
 	s.mux.Handle("POST /api/stations", s.toOnly(s.addStation))
 	s.mux.Handle("DELETE /api/stations/{id}", s.toOnly(s.deleteStation))
+	// Which event uses which station; automatic mode per event.
+	s.mux.Handle("GET /api/schedule", s.toOnly(s.scheduleGet))
+	s.mux.Handle("PUT /api/stations/{id}/event", s.toOnly(s.stationEvent))
+	s.mux.Handle("PUT /api/events/{id}/auto", s.toOnly(s.eventAuto))
+	s.mux.Handle("POST /api/schedule/release", s.toOnly(s.scheduleRelease))
 	// New tournament / event helpers (start.gg creates them; we set them up).
 	s.mux.Handle("POST /api/setup/phases", s.toOnly(s.setupPhases))
 	// Start brackets, register players.
@@ -236,6 +244,9 @@ func (s *Server) stream(w http.ResponseWriter, r *http.Request) {
 	writeEvent(w, "claims", s.Actions.Claims(r.Context()))
 	writeEvent(w, "ladder", s.Ladder.State())
 	writeEvent(w, "tunnel", s.Tunnel.Status())
+	if s.Schedule != nil {
+		writeEvent(w, "schedule", s.Schedule.State())
+	}
 	flusher.Flush()
 
 	ping := time.NewTicker(25 * time.Second)
@@ -308,7 +319,7 @@ func (s *Server) setup(w http.ResponseWriter, r *http.Request) {
 func localOnly(h http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if !isLoopback(r) {
-			writeError(w, http.StatusForbidden, "only allowed on the laptop running BetterStartGG")
+			writeError(w, http.StatusForbidden, "only allowed on the laptop running Callout")
 			return
 		}
 		h.ServeHTTP(w, r)
@@ -361,7 +372,7 @@ func writeError(w http.ResponseWriter, status int, msg string) {
 	writeJSON(w, status, map[string]string{"error": msg})
 }
 
-const placeholder = `<!DOCTYPE html><html><head><meta charset="utf-8"><title>BetterStartGG</title></head>
+const placeholder = `<!DOCTYPE html><html><head><meta charset="utf-8"><title>Callout</title></head>
 <body style="font:16px system-ui;background:#111;color:#eee;padding:2rem">
-<h1>BetterStartGG</h1><p>Server running, but no UI was embedded in this build.
+<h1>Callout</h1><p>Server running, but no UI was embedded in this build.
 Run <code>node scripts/build.mjs</code> to build the UI into the binary.</p></body></html>`

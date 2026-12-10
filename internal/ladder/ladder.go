@@ -245,7 +245,7 @@ func New(ctx context.Context, st *store.Store, pub Publisher, opts Options) (*Se
 		}
 		if m.State == StateAccept {
 			// The queue is gone after a restart; so is this offer.
-			m.State, m.Note, m.FinishedAt = StateCancelled, "BetterStartGG restarted", s.nowMS()
+			m.State, m.Note, m.FinishedAt = StateCancelled, "Callout restarted", s.nowMS()
 			s.saveMatch(ctx, &m)
 			continue
 		}

@@ -1,7 +1,7 @@
 #!/usr/bin/env node
-// Builds BetterStartGG:
+// Builds Callout:
 //   1. Angular UI (web/) → copied into internal/webdist/dist for go:embed
-//   2. Go binaries → dist/usb/BetterStartGG/ (ready to copy onto a USB stick)
+//   2. Go binaries → dist/usb/Callout/ (ready to copy onto a USB stick)
 //
 // Usage:
 //   node scripts/build.mjs          # all platforms
@@ -19,10 +19,10 @@ const args = new Set(process.argv.slice(2));
 const run = (cmd, opts = {}) => execSync(cmd, { stdio: 'inherit', cwd: root, ...opts });
 
 const targets = [
-  { goos: 'windows', goarch: 'amd64', name: 'BetterStartGG-windows.exe' },
-  { goos: 'darwin', goarch: 'arm64', name: 'BetterStartGG-macos-apple' },
-  { goos: 'darwin', goarch: 'amd64', name: 'BetterStartGG-macos-intel' },
-  { goos: 'linux', goarch: 'amd64', name: 'BetterStartGG-linux' },
+  { goos: 'windows', goarch: 'amd64', name: 'Callout-windows.exe' },
+  { goos: 'darwin', goarch: 'arm64', name: 'Callout-macos-apple' },
+  { goos: 'darwin', goarch: 'amd64', name: 'Callout-macos-intel' },
+  { goos: 'linux', goarch: 'amd64', name: 'Callout-linux' },
 ];
 
 // 1. UI
@@ -43,7 +43,7 @@ try {
   version = execSync('git describe --tags --always --dirty', { cwd: root }).toString().trim();
 } catch {}
 
-const outDir = join(root, 'dist', 'usb', 'BetterStartGG');
+const outDir = join(root, 'dist', 'usb', 'Callout');
 rmSync(join(root, 'dist', 'usb'), { recursive: true, force: true });
 mkdirSync(outDir, { recursive: true });
 
@@ -56,14 +56,14 @@ const selected = args.has('--local')
 for (const t of selected) {
   console.log(`go build ${t.goos}/${t.goarch} → ${t.name}`);
   run(
-    `go build -trimpath -ldflags "-s -w -X main.version=${version}" -o "${join(outDir, t.name)}" ./cmd/betterstartgg`,
+    `go build -trimpath -ldflags "-s -w -X main.version=${version}" -o "${join(outDir, t.name)}" ./cmd/callout`,
     { env: { ...process.env, CGO_ENABLED: '0', GOOS: t.goos, GOARCH: t.goarch } },
   );
 }
 
 writeFileSync(
   join(outDir, 'README.txt'),
-  `BetterStartGG ${version}
+  `Callout ${version}
 ==========================================================================
 
 A faster way to run your start.gg brackets at the venue. Everything you
@@ -75,16 +75,16 @@ Copy this whole folder onto a USB stick.
 
 START IT
 --------
-  Windows : double-click BetterStartGG-windows.exe
+  Windows : double-click Callout-windows.exe
             When Windows Firewall asks, allow "Private networks", so phones
             and screens on the venue Wi-Fi can connect.
-  macOS   : right-click BetterStartGG-macos-apple (Apple chip) or
-            BetterStartGG-macos-intel, choose Open, then Open again
+  macOS   : right-click Callout-macos-apple (Apple chip) or
+            Callout-macos-intel, choose Open, then Open again
             (first time only; the app is not signed).
-  Linux   : run ./BetterStartGG-linux
+  Linux   : run ./Callout-linux
 
 Your browser opens automatically. Keep the black window open while the
-event runs; closing it stops BetterStartGG.
+event runs; closing it stops Callout.
 
 
 FIRST TIME ONLY: connect to start.gg
@@ -92,7 +92,7 @@ FIRST TIME ONLY: connect to start.gg
 1. On start.gg, open your profile -> Developer settings -> OAuth apps and
    create an app. Redirect URI:
      https://dan-bu.github.io/BetterStartGG/callback.html
-2. In BetterStartGG open "Event setup", expand "start.gg OAuth app"
+2. In Callout open "Event setup", expand "start.gg OAuth app"
    and paste the client ID and secret. They stay in the data folder.
 
 
@@ -110,7 +110,7 @@ BEFORE THE EVENT
    matches are called onto free stations.
 
 New event: Event setup -> "Add an event". Create it on start.gg (the
-name is copied for you); BetterStartGG finds it and adds the brackets.
+name is copied for you); Callout finds it and adds the brackets.
 
 
 DURING THE EVENT
@@ -144,7 +144,7 @@ their own column.
 
 PLAYERS FROM ANYWHERE (optional)
 --------------------------------
-Event setup -> "Players from anywhere" -> On. BetterStartGG starts a
+Event setup -> "Players from anywhere" -> On. Callout starts a
 free Cloudflare tunnel (no account; the first time it downloads
 Cloudflare's cloudflared, about 40 MB, into the data folder) and shows
 an https address and QR code on the home page and projector. Players

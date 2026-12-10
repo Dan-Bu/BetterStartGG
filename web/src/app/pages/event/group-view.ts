@@ -72,17 +72,18 @@ import { describeClaim } from '../../shared/claims';
   styles: `
     .hint { margin: 0 0 .75rem; font-size: .9rem; color: var(--muted); }
     .hint.error, .error { color: var(--bad); }
-    .backdrop { position: fixed; inset: 0; background: rgba(0, 0, 0, .45); z-index: 20; }
+    .backdrop { position: fixed; inset: 0; background: rgb(5 6 10 / .6); backdrop-filter: blur(3px); z-index: 20; }
     .panel { position: fixed; z-index: 21; left: 50%; top: 50%; transform: translate(-50%, -50%);
-             width: min(30rem, calc(100vw - 2rem)); background: var(--surface); border: 1px solid var(--border);
-             border-radius: 10px; padding: 1rem; box-shadow: 0 10px 40px rgba(0, 0, 0, .5); }
-    header { display: flex; flex-wrap: wrap; gap: .25rem .75rem; align-items: baseline; margin-bottom: .5rem; }
-    .x { margin-left: auto; background: none; border: 0; color: var(--muted); font-size: 1.1rem; cursor: pointer; }
+             width: min(30rem, calc(100vw - 2rem)); background: var(--surface); border: 1px solid var(--border-strong);
+             border-radius: var(--radius-lg); padding: 1.1rem 1.25rem 1.25rem; box-shadow: 0 24px 60px rgb(0 0 0 / .55); }
+    header { display: flex; flex-wrap: wrap; gap: .25rem .75rem; align-items: baseline; margin-bottom: .6rem; }
+    .x { margin-left: auto; min-height: 0; padding: .1rem .45rem; background: none; border: 0; color: var(--muted); font-size: 1.1rem; }
+    .x:hover:not(:disabled) { background: var(--surface-2); color: var(--text); }
     .row { display: flex; flex-wrap: wrap; gap: .5rem; align-items: center; margin-bottom: .25rem; }
-    .ghost { background: none; border: 1px solid var(--border); color: var(--text); }
     .small { font-size: .8rem; }
-    .claim { padding: .5rem .7rem; border-radius: 8px; margin-bottom: .5rem; background: color-mix(in srgb, var(--accent) 12%, transparent); }
-    .claim.bad { background: color-mix(in srgb, var(--warn) 15%, transparent); }
+    .claim { padding: .55rem .75rem; border-radius: var(--radius-sm); margin-bottom: .6rem; background: var(--accent-soft);
+             border: 1px solid rgb(123 107 255 / .25); }
+    .claim.bad { background: rgb(255 181 71 / .1); border-color: rgb(255 181 71 / .3); }
     .claim p { margin: 0 0 .4rem; }
   `,
 })

@@ -1,7 +1,7 @@
 // Package tunnel runs a Cloudflare quick tunnel (cloudflared, no account) so
-// players can reach BetterStartGG from outside the venue network.
+// players can reach Callout from outside the venue network.
 //
-// cloudflared is looked up next to the BetterStartGG binary, then in
+// cloudflared is looked up next to the Callout binary, then in
 // data/tools; if missing it is downloaded from Cloudflare's GitHub release
 // and its sha256 checked against the digest GitHub publishes for the asset.
 package tunnel
@@ -193,7 +193,7 @@ func ParseURL(line string) string {
 // run starts cloudflared and blocks until it exits.
 func (m *Manager) run(ctx context.Context, bin string) error {
 	m.set(Status{Enabled: true, State: StateStarting})
-	// cloudflared shares BetterStartGG's console and dies with it.
+	// cloudflared shares Callout's console and dies with it.
 	cmd := m.opts.Command(ctx, bin, "tunnel", "--no-autoupdate", "--url", m.opts.Target)
 	out, err := cmd.StderrPipe()
 	if err != nil {
@@ -326,7 +326,7 @@ func (m *Manager) download(ctx context.Context) (string, error) {
 	}
 	want, ok := strings.CutPrefix(digest, "sha256:")
 	if url == "" || !ok || len(want) != 64 {
-		return "", fmt.Errorf("cloudflared %s has no checked download for this computer; put %s next to BetterStartGG", rel.TagName, exeName())
+		return "", fmt.Errorf("cloudflared %s has no checked download for this computer; put %s next to Callout", rel.TagName, exeName())
 	}
 	if !strings.HasPrefix(url, "https://github.com/cloudflare/cloudflared/releases/download/") {
 		return "", fmt.Errorf("unexpected cloudflared download address %q", url)
@@ -364,7 +364,7 @@ func (m *Manager) get(ctx context.Context, url string) ([]byte, error) {
 	if err != nil {
 		return nil, err
 	}
-	req.Header.Set("User-Agent", "BetterStartGG")
+	req.Header.Set("User-Agent", "Callout")
 	resp, err := m.opts.HTTPClient.Do(req)
 	if err != nil {
 		return nil, err

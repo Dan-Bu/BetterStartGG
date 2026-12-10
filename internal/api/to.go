@@ -153,6 +153,16 @@ func (s *Server) doAction(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	it, err := s.Actions.Do(r.Context(), actor(r), req)
+	if err == nil && s.Schedule != nil {
+		key := req.GroupID + "|" + req.Identifier
+		switch req.Kind {
+		case actions.KindUncall:
+			// The TO took it back: automatic mode must not call it again.
+			s.Schedule.Hold(key)
+		case actions.KindCall, actions.KindStart:
+			s.Schedule.Release(r.Context(), key)
+		}
+	}
 	if errors.Is(err, actions.ErrInvalid) {
 		writeError(w, http.StatusConflict, err.Error())
 		return

@@ -38,20 +38,23 @@ interface Player {
     </div>
   `,
   styles: `
-    .form { display: grid; gap: .4rem; padding-top: .5rem; border-top: 1px solid var(--border); margin-top: .4rem; }
+    .form { display: grid; gap: .45rem; padding-top: .6rem; border-top: 1px solid var(--border); margin-top: .5rem; }
     .player { display: flex; flex-wrap: wrap; gap: .3rem; align-items: center; }
-    .name { flex: 1 1 7rem; min-width: 0; background: none; color: var(--text); padding: .35rem .5rem; text-align: left; border: 1px solid var(--border);
-            overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-    .player.win .name { border-color: var(--ok); color: var(--ok); font-weight: 700; }
+    button { min-height: 2.1rem; }
+    .name { flex: 1 1 7rem; min-width: 0; justify-content: flex-start; background: var(--bg); color: var(--text); padding: .35rem .6rem;
+            border: 1px solid var(--border); font-weight: 500; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .name:hover:not(:disabled) { background: var(--surface-2); border-color: var(--border-strong); }
+    .player.win .name { border-color: var(--ok); color: var(--ok); background: rgb(55 211 154 / .08); font-weight: 700; }
     .player.dq .name { border-color: var(--bad); color: var(--bad); text-decoration: line-through; }
     .scores { display: flex; gap: .25rem; }
-    .score, .dq-btn { padding: .35rem .5rem; background: var(--bg); color: var(--text); border: 1px solid var(--border); min-width: 2rem; }
-    .score.on { background: var(--accent); border-color: var(--accent); }
+    .score, .dq-btn { padding: .35rem .55rem; min-width: 2.1rem; background: var(--bg); color: var(--text); border: 1px solid var(--border);
+                      font-variant-numeric: tabular-nums; }
+    .score:hover:not(:disabled), .dq-btn:hover:not(:disabled) { background: var(--surface-2); border-color: var(--border-strong); }
+    .score.on, .score.on:hover:not(:disabled) { background: var(--accent); border-color: var(--accent); color: #fff; }
     .dq-btn { color: var(--bad); font-size: .8rem; }
-    .dq-btn.on { background: var(--bad); color: #fff; }
-    .actions { display: flex; gap: .5rem; margin-top: .2rem; }
+    .dq-btn.on, .dq-btn.on:hover:not(:disabled) { background: var(--bad); border-color: var(--bad); color: #fff; }
+    .actions { display: flex; gap: .5rem; margin-top: .25rem; }
     .submit { flex: 1; }
-    .ghost { background: none; border: 1px solid var(--border); color: var(--muted); }
   `,
 })
 export class ReportForm {

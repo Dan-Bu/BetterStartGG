@@ -21,7 +21,7 @@ func helper(mode string) *exec.Cmd {
 }
 
 // TestHelperModes is not a test: "sleep" plays cloudflared; "parent" plays
-// BetterStartGG, starting a "sleep" child the way Manager.run does, then
+// Callout, starting a "sleep" child the way Manager.run does, then
 // dying without any cleanup (like Task Manager's End process).
 func TestHelperModes(t *testing.T) {
 	switch os.Getenv("BSG_HELPER") {

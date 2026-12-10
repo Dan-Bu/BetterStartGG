@@ -1,8 +1,8 @@
 <h1>Event setup</h1>
-<p class="muted intro">Connect start.gg, pick your tournament and the events BetterStartGG runs.</p>
+<p class="muted intro">Connect start.gg, pick your tournament and the events Callout runs.</p>
 
 @if (!info.info.value()?.isLocal && !session.isTO()) {
-  <p>Setup is only available on the laptop running BetterStartGG, or for a logged-in TO.</p>
+  <p>Setup is only available on the laptop running Callout, or for a logged-in TO.</p>
   @if (session.me()?.loginConfigured) {
     <button type="button" (click)="session.login('to', '/setup')">Log in with start.gg as TO</button>
   }
@@ -16,7 +16,7 @@
         </span>
       }
     </h2>
-    <p class="lead">BetterStartGG acts on start.gg with the TO's login.</p>
+    <p class="lead">Callout acts on start.gg with the TO's login.</p>
     @if (session.me(); as me) {
       @if (me.loggedIn) {
         <p>
@@ -85,7 +85,7 @@
                 @if (!t.recent) { · {{ t.numAttendees }} attendees }
               </span>
             </span>
-            <span class="role" [title]="t.recent ? 'Set up on this BetterStartGG before (start.gg does not list unpublished tournaments)' : ''">
+            <span class="role" [title]="t.recent ? 'Set up on this Callout before (start.gg does not list unpublished tournaments)' : ''">
               {{ t.recent ? 'Recent' : t.isOwner ? 'Owner' : 'Admin' }}
             </span>
           </button>
@@ -120,7 +120,7 @@
           {{ selected().size ? '✓ ' + selected().size + ' selected' : 'none selected' }}
         </span>
       </h2>
-      <p class="lead">Events of {{ ov.name }} to run with BetterStartGG.</p>
+      <p class="lead">Events of {{ ov.name }} to run with Callout.</p>
       @for (e of ov.events ?? []; track e.id) {
         <label class="check">
           <input type="checkbox" [checked]="selected().has(e.id)" (change)="toggle(e.id)" />

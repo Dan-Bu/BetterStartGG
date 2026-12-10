@@ -16,7 +16,8 @@ import { Component, input, output, signal } from '@angular/core';
   `,
   styles: `
     :host { display: inline-flex; gap: .6rem; align-items: center; flex-wrap: wrap; }
-    .start { background: var(--ok); color: #000; font-weight: 600; }
+    .start { background: var(--ok); color: #04140d; }
+    .start:hover:not(:disabled) { background: #5ee0b0; }
     .msg { font-size: .85rem; color: var(--ok); }
     .msg.error { color: var(--bad); }
   `,
@@ -55,7 +56,7 @@ export class StartBracket {
         called += body.called ?? 0;
       } catch {
         this.failed.set(true);
-        this.message.set('Cannot reach the BetterStartGG laptop.');
+        this.message.set('Cannot reach the Callout laptop.');
         break;
       }
     }

@@ -14,6 +14,6 @@ describe('App', () => {
     const fixture = TestBed.createComponent(App);
     await fixture.whenStable();
     const el = fixture.nativeElement as HTMLElement;
-    expect(el.querySelector('.brand')?.textContent).toContain('BetterStartGG');
+    expect(el.querySelector('.brand')?.textContent).toContain('Callout');
   });
 });

@@ -16,10 +16,11 @@ import { Alert, scoreOptions } from './alert';
   template: `
     @if (session.me(); as me) {
       @if (!me.loggedIn) {
-        <section class="center">
+        <section class="empty-card">
+          <span class="icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 4h10v5a5 5 0 0 1-10 0zM7 6H4.5a3 3 0 0 0 3 4.5M17 6h2.5a3 3 0 0 1-3 4.5M12 14v3.5M8 21h8M9.5 17.5h5V21h-5z" /></svg></span>
           <h1>Ladder</h1>
           @if (me.loginConfigured) {
-            <p>Log in with your start.gg account to queue for ladder matches.</p>
+            <p>Queue up, get matched against someone your level, play, climb.</p>
             <button type="button" class="big" (click)="session.login('player', '/ladder')">Log in with start.gg</button>
           } @else {
             <p class="muted">Login is not set up at this event. Ask the TO.</p>
@@ -98,61 +99,95 @@ import { Alert, scoreOptions } from './alert';
         }
 
         @if (!myMatch() && !myQueue()) {
-          <h1>Ladder</h1>
+          <header class="player-head">
+            <span class="avatar" aria-hidden="true">{{ initial(me.name) }}</span>
+            <div class="who">
+              <div class="name">{{ me.name }}</div>
+              <div class="sub">Ladder · {{ openLadders().length }} open</div>
+            </div>
+          </header>
           @for (l of openLadders(); track l.id) {
+            @let s = myStanding(l);
             <article class="card">
-              <div class="vs">{{ l.name }}</div>
-              <div class="muted small">
-                {{ l.game || 'Any game' }} · best of {{ l.bestOf }} · {{ l.queue.length }} in queue
-                @if (myStanding(l); as s) {
-                  · you: {{ s.place ? '#' + s.place : 'unranked' }} ({{ s.rating }})
-                }
+              <div class="head">
+                <div>
+                  <div class="title">{{ l.name }}</div>
+                  <div class="muted small">{{ l.game || 'Any game' }} · best of {{ l.bestOf }}</div>
+                </div>
+                <span class="queue" [class.on]="l.queue.length">
+                  <span class="live-dot"></span>{{ l.queue.length }} in queue
+                </span>
               </div>
-              <button type="button" class="big" [disabled]="busy()" (click)="queue(l.id)">Queue</button>
+              <div class="stats">
+                <div class="stat"><span class="v">{{ s?.rating ?? 1500 }}</span><span class="l">Rating</span></div>
+                <div class="stat"><span class="v">{{ s?.place ? '#' + s!.place : '–' }}</span><span class="l">Rank</span></div>
+                <div class="stat"><span class="v">{{ s ? s.wins + '–' + s.losses : '0–0' }}</span><span class="l">W–L</span></div>
+              </div>
+              <button type="button" class="big" [disabled]="busy()" (click)="queue(l.id)">Find a match</button>
             </article>
           } @empty {
-            <p class="muted">No ladder is open right now.</p>
+            <p class="muted center idle">No ladder is open right now.</p>
           }
         }
 
         @if (mine().length) {
-          <h2>Your matches</h2>
-          @for (m of mine(); track m.id) {
-            <div class="line" [class.won]="won(m)" [class.lost]="lost(m)">
-              <span>{{ m.state === 'cancelled' ? 'Not played' : m.state === 'voided' ? 'Undone' : won(m) ? 'Won' : 'Lost' }} vs {{ opp(m).tag }}</span>
-              @if (m.state === 'done') {
-                <span class="muted">{{ myScore(m) }} · {{ won(m) ? '+' : '−' }}{{ m.delta }}</span>
-              } @else if (m.note) {
-                <span class="muted small">{{ m.note }}</span>
-              }
-            </div>
-          }
+          <h2 class="list-label">Your matches</h2>
+          <div class="history">
+            @for (m of mine(); track m.id) {
+              <div [class.void]="m.state !== 'done'">
+                <span class="wl" [class.w]="won(m)" [class.l]="lost(m)">{{ won(m) ? 'W' : lost(m) ? 'L' : '–' }}</span>
+                <span class="what">
+                  vs {{ opp(m).tag }}
+                  @if (m.state !== 'done') {
+                    <span class="muted small">· {{ m.state === 'voided' ? 'undone' : 'not played' }}</span>
+                  }
+                </span>
+                @if (m.state === 'done') {
+                  <span class="score">{{ myScore(m) }}</span>
+                  <span class="delta" [class.up]="won(m)">{{ won(m) ? '+' : '−' }}{{ m.delta }}</span>
+                }
+              </div>
+            }
+          </div>
         }
       }
     }
 
     @for (l of ladders(); track l.id) {
       @if (l.standings.length || l.seasonPoints?.length) {
-        <h2>{{ l.name }} <span class="muted small">{{ subtitle(l) }}</span></h2>
-        @if (l.mode === 'season_events' && l.seasonPoints?.length) {
-          <table>
-            <tr><th>#</th><th>Player</th><th>Points</th><th>Events</th></tr>
-            @for (p of l.seasonPoints!.slice(0, 20); track p.userId) {
-              <tr [class.me]="p.userId === myId()"><td>{{ p.place }}</td><td>{{ p.tag }}</td><td>{{ p.points }}</td><td>{{ p.events }}</td></tr>
+        <h2 class="list-label">{{ l.name }} <span class="sub">{{ subtitle(l) }}</span></h2>
+        <div class="board">
+          @if (l.mode === 'season_events' && l.seasonPoints?.length) {
+            <h3>Season</h3>
+            <table class="ranking">
+              <tr><th>#</th><th>Player</th><th class="num">Points</th><th class="num">Events</th></tr>
+              @for (p of l.seasonPoints!.slice(0, 20); track p.userId) {
+                <tr [class.me]="p.userId === myId()">
+                  <td><span class="rank" [class]="'r' + p.place">{{ p.place }}</span></td>
+                  <td class="tag">{{ p.tag }}</td><td class="num">{{ p.points }}</td><td class="num">{{ p.events }}</td>
+                </tr>
+              }
+            </table>
+            <h3>This event</h3>
+          }
+          @if (!l.standings.length) {
+            <p class="muted small nobody">Nobody has played this event yet.</p>
+          } @else {
+          <table class="ranking">
+            <tr><th>#</th><th>Player</th><th class="num">Rating</th><th class="num">W–L</th></tr>
+            @for (s of l.standings; track s.userId) {
+              <tr [class.me]="s.userId === myId()" [class.fresh]="!s.place">
+                <td><span class="rank" [class]="s.place ? 'r' + s.place : 'none'">{{ s.place || '–' }}</span></td>
+                <td class="tag">{{ s.tag }}</td><td class="num">{{ s.rating }}</td><td class="num">{{ s.wins }}–{{ s.losses }}</td>
+              </tr>
             }
           </table>
-          <h3 class="muted small">This event</h3>
-        }
-        <table>
-          <tr><th>#</th><th>Player</th><th>Rating</th><th>W–L</th></tr>
-          @for (s of l.standings; track s.userId) {
-            <tr [class.me]="s.userId === myId()"><td>{{ s.place || '–' }}</td><td>{{ s.tag }}</td><td>{{ s.rating }}</td><td>{{ s.wins }}–{{ s.losses }}</td></tr>
           }
-        </table>
+        </div>
       }
     }
 
-    <p>
+    <p class="foot">
       <a routerLink="/ladders">All ladders: matches and leaderboards</a>
       @if (session.isTO()) {
         · <a routerLink="/ladder/manage">Manage ladders</a>
@@ -177,38 +212,51 @@ import { Alert, scoreOptions } from './alert';
   `,
   styles: `
     :host { display: block; max-width: 30rem; margin: 0 auto; }
-    .center { text-align: center; margin-top: 2rem; }
-    .small { font-size: .85rem; }
-    .big { width: 100%; padding: .8rem; font-size: 1.05rem; margin-top: .6rem; }
-    .ghost { background: transparent; border: 1px solid var(--border); color: var(--text); }
+    .center { text-align: center; }
+    .idle { padding: 1.5rem 1rem; border: 1px dashed var(--border-strong); border-radius: var(--radius); }
+    .big { width: 100%; min-height: 3rem; padding: .8rem; font-size: 1.05rem; margin-top: .6rem; }
     .row { display: flex; gap: .6rem; }
-    .card { background: var(--surface); border: 1px solid var(--border); border-left: 4px solid var(--accent);
-            border-radius: 10px; padding: .9rem 1rem; margin-bottom: .9rem; }
-    .card.accept { border-left-color: var(--warn); animation: pulse 1s ease-in-out infinite alternate; }
-    .card.reported, .card.disputed { border-left-color: var(--warn); }
-    @keyframes pulse { from { box-shadow: 0 0 0 0 transparent; } to { box-shadow: 0 0 1.2rem 0 color-mix(in srgb, var(--warn) 45%, transparent); } }
-    .status { font-weight: 700; text-transform: uppercase; font-size: .85rem; letter-spacing: .04em; color: var(--accent); }
-    .accept .status { color: var(--warn); font-size: 1.1rem; }
-    .vs { font-size: 1.3rem; margin: .2rem 0; }
-    .countdown { font-size: 3rem; font-weight: 800; text-align: center; font-variant-numeric: tabular-nums; }
+    .card { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius-lg);
+            padding: 1rem 1.1rem; margin-bottom: .9rem; box-shadow: var(--shadow); }
+    /* Purple only while the ladder needs you: searching, playing. */
+    .card.match, .card.searching { border-left: 3px solid var(--accent);
+            background-image: linear-gradient(90deg, rgb(123 107 255 / .1), transparent 60%); }
+    .head { display: flex; align-items: flex-start; justify-content: space-between; gap: .75rem; }
+    .title { font-size: 1.2rem; font-weight: 700; letter-spacing: -.01em; }
+    .queue { display: inline-flex; align-items: center; gap: .35rem; font-size: .78rem; color: var(--muted); white-space: nowrap;
+             padding: .2rem .55rem; border: 1px solid var(--border); border-radius: 999px; }
+    .queue.on { color: var(--accent-hover); border-color: rgb(123 107 255 / .4); }
+    .live-dot { width: .45rem; height: .45rem; border-radius: 50%; background: var(--faint); }
+    .queue.on .live-dot { background: var(--accent); animation: blink 1s ease-in-out infinite alternate; }
+    @keyframes blink { to { opacity: .3; } }
+    .card.accept { border-left-color: var(--warn); animation: pulse 1s ease-in-out infinite alternate;
+                   background-image: linear-gradient(90deg, rgb(255 181 71 / .1), transparent 60%); }
+    .card.reported, .card.disputed { border-left-color: var(--warn); background-image: none; }
+    @keyframes pulse { from { box-shadow: 0 0 0 0 transparent; } to { box-shadow: 0 0 1.4rem 0 rgb(255 181 71 / .4); } }
+    .status { font-weight: 700; text-transform: uppercase; font-size: .75rem; letter-spacing: .08em; color: var(--accent-hover); }
+    .accept .status { color: var(--warn); font-size: 1.05rem; }
+    .vs { font-size: 1.3rem; font-weight: 650; letter-spacing: -.01em; margin: .3rem 0; }
+    .countdown { font-size: 3rem; font-weight: 800; text-align: center; font-variant-numeric: tabular-nums; letter-spacing: -.03em; }
     .countdown.low { color: var(--bad); }
     .searching { text-align: center; }
-    .spinner { width: 2.5rem; height: 2.5rem; margin: .8rem auto; border-radius: 50%; border: 4px solid var(--border);
-               border-top-color: var(--accent); animation: spin 1s linear infinite; }
+    .spinner { width: 2.5rem; height: 2.5rem; margin: .8rem auto; border-radius: 50%; border: 3px solid var(--border);
+               border-top-color: var(--accent); animation: spin .9s linear infinite; }
     @keyframes spin { to { transform: rotate(360deg); } }
     .scores { display: grid; grid-template-columns: repeat(auto-fill, minmax(4.5rem, 1fr)); gap: .4rem; }
-    .scores button { background: var(--bg); border: 1px solid var(--border); color: var(--text); padding: .6rem 0; }
-    .scores button.win { border-color: color-mix(in srgb, var(--ok) 50%, var(--border)); }
-    .scores button.sel { background: var(--accent); border-color: var(--accent); color: #fff; }
+    .scores button { min-height: 2.6rem; background: var(--bg); border: 1px solid var(--border); color: var(--text); padding: .6rem 0;
+                     font-variant-numeric: tabular-nums; }
+    .scores button:hover:not(:disabled) { background: var(--surface-2); border-color: var(--border-strong); }
+    .scores button.win { border-color: rgb(55 211 154 / .45); }
+    .scores button.sel, .scores button.sel:hover:not(:disabled) { background: var(--accent); border-color: var(--accent); color: #fff; }
     details { margin-top: .6rem; }
-    h2 { font-size: 1.05rem; margin-top: 1.5rem; }
-    h3 { font-weight: normal; margin: .8rem 0 .2rem; }
-    .line { display: flex; justify-content: space-between; gap: .6rem; padding: .35rem 0; border-top: 1px solid var(--border); }
-    .line.won span:first-child { color: var(--ok); }
-    table { width: 100%; border-collapse: collapse; font-size: .95rem; }
-    th { text-align: left; color: var(--muted); font-weight: normal; font-size: .8rem; }
-    td, th { padding: .25rem .3rem; border-bottom: 1px solid var(--border); }
-    tr.me td { color: var(--accent); font-weight: 600; }
+    .list-label .sub { text-transform: none; letter-spacing: 0; font-weight: 500; color: var(--faint); }
+    .board { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); padding: .35rem .5rem; }
+    .board h3 { font-size: .7rem; font-weight: 700; text-transform: uppercase; letter-spacing: .08em; color: var(--faint); margin: .7rem .5rem .2rem; }
+    .history .void { opacity: .6; }
+    .nobody { margin: .2rem .5rem .6rem; }
+    .delta { font-size: .8rem; font-weight: 700; color: var(--bad); font-variant-numeric: tabular-nums; min-width: 2.2rem; text-align: right; }
+    .delta.up { color: var(--ok); }
+    .foot { margin-top: 1.5rem; font-size: .9rem; text-align: center; }
   `,
 })
 export class LadderPage {
@@ -284,6 +332,10 @@ export class LadderPage {
 
   protected ladderName(m: LadderMatch) {
     return this.ladders().find((l) => l.id === m.ladderId)?.name ?? 'Ladder';
+  }
+
+  protected initial(name?: string) {
+    return (name ?? '?').trim().charAt(0) || '?';
   }
 
   protected myStanding(l: LadderView) {

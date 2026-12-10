@@ -5,7 +5,7 @@ import (
 	"syscall"
 )
 
-// setParentDeath has the kernel kill cloudflared when BetterStartGG dies.
+// setParentDeath has the kernel kill cloudflared when Callout dies.
 func setParentDeath(cmd *exec.Cmd) {
 	if cmd.SysProcAttr == nil {
 		cmd.SysProcAttr = &syscall.SysProcAttr{}

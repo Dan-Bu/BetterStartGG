@@ -19,7 +19,7 @@ type TournamentSummary struct {
 	City         string `json:"city,omitempty"`
 	NumAttendees int    `json:"numAttendees"`
 	IsOwner      bool   `json:"isOwner"`
-	// Recent marks tournaments set up on this BetterStartGG before but not
+	// Recent marks tournaments set up on this Callout before but not
 	// returned by start.gg (unpublished tournaments are never listed there).
 	Recent   bool   `json:"recent,omitempty"`
 	ImageURL string `json:"imageUrl,omitempty"`

@@ -375,13 +375,13 @@ func (s *Service) Login(w http.ResponseWriter, r *http.Request) {
 	creds := s.Credentials(r.Context())
 	if creds.ClientID == "" {
 		page(w, http.StatusServiceUnavailable, "Login is not set up yet",
-			"The TO has to enter the start.gg OAuth app on the setup page of the laptop running BetterStartGG first.")
+			"The TO has to enter the start.gg OAuth app on the setup page of the laptop running Callout first.")
 		return
 	}
 	origin, ok := s.requestOrigin(r)
 	if !ok {
 		page(w, http.StatusBadRequest, "Cannot log in from this address",
-			"Open BetterStartGG via its IP address (e.g. http://192.168.x.x:8420) or localhost, then try again.")
+			"Open Callout via its IP address (e.g. http://192.168.x.x:8420) or localhost, then try again.")
 		return
 	}
 	role := r.URL.Query().Get("role")
@@ -657,7 +657,7 @@ func (s *Service) verifyState(state string) (statePayload, error) {
 
 // requestOrigin returns http://host:port as the browser used it, if the
 // relay page will accept it (private IPv4 or localhost). Through the
-// internet tunnel it is the tunnel URL BetterStartGG started itself.
+// internet tunnel it is the tunnel URL Callout started itself.
 func (s *Service) requestOrigin(r *http.Request) (string, bool) {
 	if public.Is(r) {
 		u := s.opts.PublicURL()
@@ -744,6 +744,6 @@ func page(w http.ResponseWriter, status int, title, text string) {
 	}
 	fmt.Fprintf(w, `<!DOCTYPE html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>%s</title></head><body style="font:16px/1.5 system-ui;background:#111;color:#eee;display:grid;place-items:center;min-height:100vh;margin:0">
-<main style="max-width:32rem;padding:1.5rem"><h1 style="font-size:1.3rem">%s</h1><p>%s</p><p><a style="color:#8ab4ff" href="/">Back to BetterStartGG</a></p></main></body></html>`,
+<main style="max-width:32rem;padding:1.5rem"><h1 style="font-size:1.3rem">%s</h1><p>%s</p><p><a style="color:#8ab4ff" href="/">Back to Callout</a></p></main></body></html>`,
 		esc(title), esc(title), esc(text))
 }

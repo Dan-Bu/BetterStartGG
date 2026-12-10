@@ -27,7 +27,8 @@ interface MySet {
   template: `
     @if (session.me(); as me) {
       @if (!me.loggedIn) {
-        <section class="center">
+        <section class="empty-card">
+          <span class="icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 6h10a5 5 0 0 1 5 5v.5a4.5 4.5 0 0 1-8 2.8l-.3-.3h-3.4l-.3.3a4.5 4.5 0 0 1-8-2.8V11a5 5 0 0 1 5-5zM6 10.5h4M8 8.5v4M15.5 10h.01M17.5 12h.01" /></svg></span>
           <h1>My matches</h1>
           @if (me.loginConfigured) {
             <p>Log in with your start.gg account to see your matches and report results.</p>
@@ -41,6 +42,21 @@ interface MySet {
           }
         </section>
       } @else {
+        <header class="player-head">
+          <span class="avatar" aria-hidden="true">{{ initial(me.name) }}</span>
+          <div class="who">
+            <div class="name">{{ me.name }}</div>
+            <div class="sub">{{ live.snapshot()?.overview?.name }}{{ myEventNames() ? ' · ' + myEventNames() : '' }}</div>
+          </div>
+        </header>
+        @if (record(); as r) {
+          <div class="stats">
+            <div class="stat"><span class="v">{{ r.open }}</span><span class="l">To play</span></div>
+            <div class="stat"><span class="v ok">{{ r.won }}</span><span class="l">Won</span></div>
+            <div class="stat"><span class="v">{{ r.lost }}</span><span class="l">Lost</span></div>
+          </div>
+        }
+
         @if (joinable().length && registerUrl(); as url) {
           <article class="set join">
             <div class="status">Not registered yet</div>
@@ -76,8 +92,13 @@ interface MySet {
                 <span class="station">Station {{ m.set.station?.number }}</span>
               }
             </div>
-            <div class="vs">vs <strong>{{ m.opponent }}</strong></div>
-            <div class="muted small">{{ m.eventName }} · {{ m.set.fullRoundText }}</div>
+            <div class="opp">
+              <span class="avatar sm dim" aria-hidden="true">{{ initial(m.opponent) }}</span>
+              <div>
+                <div class="vs">vs <strong>{{ m.opponent }}</strong></div>
+                <div class="muted small">{{ m.eventName }} · {{ m.set.fullRoundText }}</div>
+              </div>
+            </div>
             @let c = claimOf(m);
             @if (reporting() === m.key) {
               <app-report-form [set]="m.set" [allowDq]="false" (report)="report(m, $event)" (cancel)="reporting.set(null)" />
@@ -107,17 +128,20 @@ interface MySet {
         }
 
         @if (me.entrants.length && !mySets().now.length && !mySets().waiting.length) {
-          <p class="muted center">No open matches. {{ mySets().done.length ? 'Thanks for playing!' : 'Brackets have not started yet.' }}</p>
+          <p class="muted center idle">No open matches. {{ mySets().done.length ? 'Thanks for playing!' : 'Brackets have not started yet.' }}</p>
         }
 
         @if (mySets().done.length) {
-          <h2>Results</h2>
-          @for (m of mySets().done; track m.key) {
-            <div class="done" [class.won]="won(m)">
-              <span>{{ won(m) ? 'Won' : 'Lost' }} vs {{ m.opponent }}</span>
-              <span class="muted">{{ score(m) }}</span>
-            </div>
-          }
+          <h2 class="list-label">Results</h2>
+          <div class="history">
+            @for (m of mySets().done; track m.key) {
+              <div>
+                <span class="wl" [class.w]="won(m)" [class.l]="!won(m)">{{ won(m) ? 'W' : 'L' }}</span>
+                <span class="what">vs {{ m.opponent }} <span class="muted small">· {{ m.set.fullRoundText }}</span></span>
+                <span class="score">{{ score(m) }}</span>
+              </div>
+            }
+          </div>
         }
       }
     }
@@ -125,29 +149,26 @@ interface MySet {
   styles: `
     :host { display: block; max-width: 30rem; margin: 0 auto; }
     .center { text-align: center; }
-    section.center { margin-top: 2rem; }
-    .small { font-size: .85rem; }
-    .big { width: 100%; padding: .8rem; font-size: 1.05rem; margin-top: .6rem; }
-    a.big { display: block; box-sizing: border-box; text-align: center; font-weight: 600; }
-    button.link { background: none; border: 0; padding: 0; color: var(--accent); text-decoration: underline; font-size: inherit; }
-    .set { background: var(--surface); border: 1px solid var(--border); border-left: 4px solid var(--border); border-radius: 10px;
-           padding: .8rem 1rem; margin-bottom: .8rem; }
-    .set.called { border-left-color: var(--warn); }
+    .idle { padding: 1.5rem 1rem; border: 1px dashed var(--border-strong); border-radius: var(--radius); }
+    .stats { margin: 0 0 1.1rem; }
+    .stat .ok { color: var(--ok); }
+    .opp { display: flex; align-items: center; gap: .7rem; }
+    .big { width: 100%; min-height: 3rem; padding: .8rem; font-size: 1.05rem; margin-top: .6rem; }
+    .set { background: var(--surface); border: 1px solid var(--border); border-left: 3px solid var(--border-strong);
+           border-radius: var(--radius); padding: .9rem 1.05rem; margin-bottom: .8rem; box-shadow: 0 1px 2px rgb(0 0 0 / .25); }
+    .set.called { border-left-color: var(--warn); background-image: linear-gradient(90deg, rgb(255 181 71 / .08), transparent 60%); }
     .set.called .status { color: var(--warn); }
-    .set.live { border-left-color: var(--accent); }
+    .set.live { border-left-color: var(--accent); background-image: linear-gradient(90deg, rgb(123 107 255 / .1), transparent 60%); }
     .set.waiting { opacity: .8; }
-    .set.join { border-left-color: var(--accent); }
-    .ok { color: var(--ok); }
+    .set.join .status { color: var(--text); }
     .claim { margin: .6rem 0 .2rem; }
     .claim.bad { color: var(--warn); }
     .row { display: flex; gap: .6rem; }
-    .ghost { background: transparent; border: 1px solid var(--border); color: var(--text); }
-    .status { display: flex; justify-content: space-between; font-weight: 700; text-transform: uppercase; font-size: .85rem; letter-spacing: .04em; }
+    .status { display: flex; justify-content: space-between; font-weight: 700; text-transform: uppercase; font-size: .75rem;
+              letter-spacing: .08em; color: var(--muted); }
     .station { color: var(--text); }
-    .vs { font-size: 1.3rem; margin: .2rem 0; }
-    h2 { font-size: 1rem; margin-top: 1.5rem; }
-    .done { display: flex; gap: .6rem; padding: .4rem 0; border-top: 1px solid var(--border); }
-    .done.won span:first-child { color: var(--ok); }
+    .vs { font-size: 1.25rem; font-weight: 650; letter-spacing: -.01em; margin: .3rem 0 .1rem; line-height: 1.25; }
+    .opp .vs { margin-top: .45rem; }
   `,
 })
 export class JoinPage {
@@ -204,6 +225,24 @@ export class JoinPage {
     return this.live.events().filter((e) => e.state === 'CREATED' && !mine.has(e.id));
   });
   protected readonly joinableNames = computed(() => this.joinable().map((e) => e.name).join(' · '));
+
+  protected initial(name?: string) {
+    return (name ?? '?').trim().charAt(0) || '?';
+  }
+
+  /** Events I play in, for the page head. */
+  protected readonly myEventNames = computed(() => {
+    const mine = new Set((this.session.me()?.entrants ?? []).map((e) => e.eventId));
+    return this.live.events().filter((e) => mine.has(e.id)).map((e) => e.name).join(', ');
+  });
+
+  /** Open / won / lost, once I am in a bracket. */
+  protected readonly record = computed(() => {
+    if (!this.session.me()?.entrants.length) return null;
+    const s = this.mySets();
+    const won = s.done.filter((m) => this.won(m)).length;
+    return { open: s.now.length + s.waiting.length, won, lost: s.done.length - won };
+  });
 
   /** start.gg's sign-up page of this tournament. */
   protected readonly registerUrl = computed(() => {

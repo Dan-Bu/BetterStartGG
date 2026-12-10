@@ -1,4 +1,4 @@
-// Command betterstartgg is the portable BetterStartGG server: copy the binary
+// Command callout is the portable Callout server: copy the binary
 // to a USB stick, double-click it at the venue. It keeps its data in a
 // "data" folder next to the binary, serves the UI to the venue network and
 // opens the TO's browser.
@@ -27,6 +27,7 @@ import (
 	"github.com/Dan-Bu/BetterStartGG/internal/auth"
 	"github.com/Dan-Bu/BetterStartGG/internal/ladder"
 	"github.com/Dan-Bu/BetterStartGG/internal/live"
+	"github.com/Dan-Bu/BetterStartGG/internal/schedule"
 	"github.com/Dan-Bu/BetterStartGG/internal/seeding"
 	"github.com/Dan-Bu/BetterStartGG/internal/store"
 	"github.com/Dan-Bu/BetterStartGG/internal/syncer"
@@ -57,9 +58,9 @@ func main() {
 	// Started twice (e.g. double-clicked again)? Use the running instance.
 	if url, ok := runningInstance(*port); ok {
 		if portExplicit {
-			fatal(fmt.Errorf("port %d is used by another BetterStartGG (%s); close it first", *port, url))
+			fatal(fmt.Errorf("port %d is used by another Callout (%s); close it first", *port, url))
 		}
-		fmt.Println("BetterStartGG is already running:", url)
+		fmt.Println("Callout is already running:", url)
 		if !*noBrowser {
 			openBrowser(url)
 		}
@@ -71,7 +72,7 @@ func main() {
 		fatal(err)
 	}
 
-	st, err := store.Open(filepath.Join(dir, "betterstartgg.db"))
+	st, err := store.Open(databasePath(dir))
 	if err != nil {
 		fatal(fmt.Errorf("open database: %w", err))
 	}
@@ -125,6 +126,9 @@ func main() {
 	actionSvc := actions.New(st, poller, hub, authSvc.ClientFor)
 	go poller.Run(ctx)
 	go actionSvc.Run(ctx)
+	// Order of ready sets; automatic mode calls them to free stations.
+	scheduleSvc := schedule.New(ctx, st, poller, actionSvc, hub)
+	go scheduleSvc.Run(ctx)
 
 	ladderSvc, err := ladder.New(ctx, st, hub, ladder.Options{
 		Event: func() (string, string) {
@@ -143,18 +147,19 @@ func main() {
 
 	lanURLs := lanURLs(actualPort)
 	apiSrv := api.New(api.Deps{
-		Info:    api.Info{Version: version, LANURLs: lanURLs},
-		UI:      webdist.FS(),
-		UIBuilt: webdist.Built(),
-		Store:   st,
-		Hub:     hub,
-		Poller:  poller,
-		Auth:    authSvc,
-		Actions: actionSvc,
-		Seeding: seeding.New(st, poller),
-		Ladder:  ladderSvc,
-		Tunnel:  tun,
-		BaseCtx: ctx,
+		Info:     api.Info{Version: version, LANURLs: lanURLs},
+		UI:       webdist.FS(),
+		UIBuilt:  webdist.Built(),
+		Store:    st,
+		Hub:      hub,
+		Poller:   poller,
+		Auth:     authSvc,
+		Actions:  actionSvc,
+		Schedule: scheduleSvc,
+		Seeding:  seeding.New(st, poller),
+		Ladder:   ladderSvc,
+		Tunnel:   tun,
+		BaseCtx:  ctx,
 	})
 	srv := &http.Server{
 		Handler: apiSrv,
@@ -169,7 +174,7 @@ func main() {
 	}
 
 	local := fmt.Sprintf("http://localhost:%d", actualPort)
-	fmt.Println("BetterStartGG", version)
+	fmt.Println("Callout", version)
 	fmt.Println("Data folder:  ", dir)
 	fmt.Println("On this laptop:", local)
 	for _, u := range lanURLs {
@@ -329,7 +334,33 @@ func loadDotEnv(path string) {
 	}
 }
 
-// runningInstance reports whether a BetterStartGG server already answers on
+// databasePath is data/callout.db. A database from before the app was renamed
+// (betterstartgg.db) is moved there first, so nothing is lost; if it can't be
+// moved, it is used where it is.
+func databasePath(dir string) string {
+	path := filepath.Join(dir, "callout.db")
+	old := filepath.Join(dir, "betterstartgg.db")
+	if _, err := os.Stat(path); err == nil {
+		return path
+	}
+	if _, err := os.Stat(old); err != nil {
+		return path
+	}
+	if err := os.Rename(old, path); err != nil {
+		log.Printf("database: keeping %s (%v)", old, err)
+		return old
+	}
+	// SQLite's side files belong to the database: move them along.
+	for _, ext := range []string{"-wal", "-shm"} {
+		if err := os.Rename(old+ext, path+ext); err != nil && !errors.Is(err, os.ErrNotExist) {
+			log.Printf("database: moving %s: %v", old+ext, err)
+		}
+	}
+	log.Printf("database: renamed %s to %s", filepath.Base(old), filepath.Base(path))
+	return path
+}
+
+// runningInstance reports whether a Callout server already answers on
 // port, returning its local URL.
 func runningInstance(port int) (string, bool) {
 	url := fmt.Sprintf("http://localhost:%d", port)

@@ -1,4 +1,4 @@
-// Package store keeps BetterStartGG's state in a single SQLite file in the
+// Package store keeps Callout's state in a single SQLite file in the
 // data folder: settings, the cached tournament structure and every set of the
 // watched bracket groups. It lets the app restart (or run offline) without
 // losing what it knew.

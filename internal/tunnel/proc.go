@@ -9,12 +9,12 @@ import (
 	"strings"
 )
 
-// cloudflared must never outlive BetterStartGG, also when BetterStartGG is
+// cloudflared must never outlive Callout, also when Callout is
 // killed without cleaning up (Task Manager "End process", the debugger's
 // stop button, a crash):
 //
 //   - Windows: cloudflared runs in a job object that Windows ends when
-//     BetterStartGG's last handle to it closes, i.e. when BetterStartGG dies.
+//     Callout's last handle to it closes, i.e. when Callout dies.
 //   - Linux: the kernel sends cloudflared SIGKILL when its parent dies.
 //   - Everywhere (and the only guard on macOS): the running cloudflared's
 //     PID is written to data/tools/cloudflared.pid; the next start ends a
@@ -49,7 +49,7 @@ func (m *Manager) removePID() {
 	}
 }
 
-// CleanupStale ends a cloudflared left running by an earlier BetterStartGG
+// CleanupStale ends a cloudflared left running by an earlier Callout
 // that did not get to stop it. Call it once at startup.
 func (m *Manager) CleanupStale() {
 	if m.opts.ToolsDir == "" {

@@ -116,6 +116,10 @@ export const TREE = {
   get cardH() {
     return this.metaH + 2 * this.rowH;
   },
+  /** Where connector lines meet a card: the divider between its two players. */
+  get lineY() {
+    return this.metaH + this.rowH;
+  },
   colGap: 44,
   rowGap: 14,
   titleH: 26,
@@ -215,9 +219,9 @@ export function layoutTree(all: SetData[]): TreeSide[] {
       for (const f of fs) {
         const p = placed.get(String(f.src.id))!;
         const x1 = p.x + TREE.cardW;
-        const y1 = p.y + TREE.cardH / 2;
+        const y1 = p.y + TREE.lineY;
         const x2 = t.x;
-        const y2 = t.y + TREE.cardH / 2;
+        const y2 = t.y + TREE.lineY;
         edges.push({ d: elbow(x1, y1, x2, y2), done: f.src.winnerId != null });
       }
     }

@@ -8,7 +8,7 @@ import (
 	"github.com/Dan-Bu/BetterStartGG/internal/startgg"
 )
 
-// Creating events happens on start.gg (its API cannot); BetterStartGG then
+// Creating events happens on start.gg (its API cannot); Callout then
 // adds the phases from a template.
 
 // PhaseSpec is one phase to create.

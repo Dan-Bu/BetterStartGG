@@ -87,6 +87,10 @@ type Service struct {
 	clientFor ClientFor
 	wake      chan struct{}
 
+	// stationsFor narrows the stations a group may use (its event's own and
+	// the shared ones); nil: all.
+	stationsFor func(groupID string, all []Station) []Station
+
 	mu      sync.Mutex
 	started map[string]time.Time // groups this outbox started (first action on preview sets)
 	realIDs map[string]groupIDs  // recently fetched set IDs of started groups

@@ -11,7 +11,15 @@ import { StartBracket } from '../../shared/start-bracket';
   imports: [GroupView, RouterLink, StartBracket],
   template: `
     @if (event(); as e) {
+      @if (live.events().length > 1) {
+        <nav class="switch" aria-label="Events">
+          @for (x of live.events(); track x.id) {
+            <a [routerLink]="['/event', x.id]" [class.active]="x.id === e.id">{{ x.name }}</a>
+          }
+        </nav>
+      }
       <h1>{{ e.name }}</h1>
+      <p class="sub">{{ e.videogame?.displayName }}{{ e.videogame?.displayName ? ' · ' : '' }}{{ e.numEntrants }} entrants</p>
       <nav class="tabs">
         @for (p of phases(); track p.id) {
           <button [class.active]="p.id === phase()?.id" (click)="phaseId.set(p.id)">{{ p.name }}</button>
@@ -47,15 +55,25 @@ import { StartBracket } from '../../shared/start-bracket';
     }
   `,
   styles: `
+    h1 { margin-bottom: .15rem; }
+    .sub { margin: 0 0 1rem; color: var(--muted); font-size: .9rem; }
+    /* Phones: hop between events (the top bar has them on wide screens). */
+    .switch { display: none; gap: .4rem; overflow-x: auto; margin: 0 0 1rem; padding-bottom: .2rem; scrollbar-width: none; }
+    .switch a { flex: none; padding: .4rem .85rem; border-radius: 999px; border: 1px solid var(--border); background: var(--surface);
+                color: var(--muted); text-decoration: none; font-size: .85rem; font-weight: 600; white-space: nowrap; }
+    .switch a.active { color: var(--text); border-color: rgb(123 107 255 / .55); background: var(--accent-soft); }
+    @media (max-width: 48rem) { .switch { display: flex; } }
     .tabs { display: flex; gap: 0.25rem; flex-wrap: wrap; margin-bottom: 1rem; }
-    .tabs button { background: var(--surface); border: 1px solid var(--border); color: var(--text); padding: 0.4rem 0.9rem; border-radius: 999px; cursor: pointer; }
-    .tabs button.active { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 20%, var(--surface)); }
-    .tabs.small button { font-size: 0.85rem; padding: 0.25rem 0.7rem; }
+    .tabs button { min-height: 2rem; background: var(--surface); border: 1px solid var(--border); color: var(--muted); padding: .35rem .95rem;
+                   border-radius: 999px; font-weight: 600; font-size: .875rem; }
+    .tabs button:hover:not(:disabled) { background: var(--surface-2); border-color: var(--border-strong); color: var(--text); }
+    .tabs button.active, .tabs button.active:hover:not(:disabled) { border-color: rgb(123 107 255 / .55); background: var(--accent-soft); color: var(--text); }
+    .tabs.small button { min-height: 1.75rem; font-size: .8rem; padding: .2rem .75rem; }
     .seeding { margin-left: auto; align-self: center; font-size: .9rem; }
   `,
 })
 export class EventPage {
-  private readonly live = inject(LiveService);
+  protected readonly live = inject(LiveService);
   protected readonly session = inject(SessionService);
   readonly eventId = input.required<string>();
 

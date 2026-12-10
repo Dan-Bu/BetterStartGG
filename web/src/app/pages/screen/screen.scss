@@ -40,17 +40,24 @@
   max-width: 70%;
   transition: opacity 0.3s;
   button {
-    background: var(--surface);
+    min-height: 1.8rem;
+    background: rgb(20 23 31 / 0.85);
+    backdrop-filter: blur(8px);
     border: 1px solid var(--border);
-    color: var(--text);
-    padding: 0.25rem 0.7rem;
+    color: var(--muted);
+    padding: 0.25rem 0.8rem;
     border-radius: 999px;
     font-size: 0.8rem;
-    cursor: pointer;
+    &:hover {
+      color: var(--text);
+      border-color: var(--border-strong);
+    }
   }
-  .on {
-    border-color: var(--accent);
-    background: color-mix(in srgb, var(--accent) 25%, var(--surface));
+  .on,
+  .on:hover {
+    border-color: rgb(123 107 255 / 0.6);
+    background: var(--accent-soft);
+    color: var(--text);
   }
 }
 
@@ -114,12 +121,17 @@ aside {
   position: fixed;
   right: 0.5rem;
   bottom: 0.5rem;
+  min-height: 0;
+  padding: 0.2rem 0.4rem;
   background: transparent;
   border: 0;
   color: var(--muted);
   font-size: 1.25rem;
-  cursor: pointer;
   opacity: 0.4;
+  &:hover {
+    background: transparent;
+    opacity: 1;
+  }
   &.hide {
     opacity: 0;
   }

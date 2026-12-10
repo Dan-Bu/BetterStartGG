@@ -1,6 +1,7 @@
 import { Component, DestroyRef, computed, inject, signal } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import { LiveService } from '../../core/live.service';
+import { SessionService } from '../../core/session.service';
 import { LadderMatch, LadderView } from '../../core/models';
 
 /**
@@ -24,17 +25,20 @@ import { LadderMatch, LadderView } from '../../core/models';
           <header>
             <h2>{{ l.name }}</h2>
             <span class="muted small">{{ subtitle(l) }}</span>
-            <span class="queue" [class.on]="l.queue.length">{{ l.queue.length }} in queue</span>
+            <span class="queue" [class.on]="l.queue.length"><span class="live-dot"></span>{{ l.queue.length }} in queue</span>
           </header>
 
           <div class="body">
             <div class="board">
               @if (l.mode === 'season_events' && l.seasonPoints?.length) {
                 <h3>Season leaderboard</h3>
-                <table>
-                  <tr><th>#</th><th>Player</th><th>Points</th><th>Events</th></tr>
+                <table class="ranking">
+                  <tr><th>#</th><th>Player</th><th class="num">Points</th><th class="num">Events</th></tr>
                   @for (p of l.seasonPoints!; track p.userId) {
-                    <tr><td>{{ p.place }}</td><td>{{ p.tag }}</td><td>{{ p.points }}</td><td>{{ p.events }}</td></tr>
+                    <tr [class.me]="p.userId === myId()">
+                      <td><span class="rank" [class]="'r' + p.place">{{ p.place }}</span></td>
+                      <td class="tag">{{ p.tag }}</td><td class="num">{{ p.points }}</td><td class="num">{{ p.events }}</td>
+                    </tr>
                   }
                 </table>
                 <h3>This event</h3>
@@ -42,15 +46,19 @@ import { LadderMatch, LadderView } from '../../core/models';
                 <h3>Leaderboard</h3>
               }
               @if (l.standings.length) {
-                <table>
-                  <tr><th>#</th><th>Player</th><th>Rating</th><th>W–L</th><th></th></tr>
+                <table class="ranking">
+                  <tr><th>#</th><th>Player</th><th class="num">Rating</th><th class="num">W–L</th></tr>
                   @for (s of l.standings; track s.userId) {
-                    <tr [class.fresh]="!s.place">
-                      <td>{{ s.place || '–' }}</td>
-                      <td>{{ s.tag }}</td>
-                      <td>{{ s.rating }}</td>
-                      <td>{{ s.wins }}–{{ s.losses }}</td>
-                      <td class="status">{{ status(l, s.userId) }}</td>
+                    <tr [class.fresh]="!s.place" [class.me]="s.userId === myId()">
+                      <td><span class="rank" [class]="s.place ? 'r' + s.place : 'none'">{{ s.place || '–' }}</span></td>
+                      <td class="tag">
+                        {{ s.tag }}
+                        @if (status(l, s.userId); as st) {
+                          <span class="status">{{ st }}</span>
+                        }
+                      </td>
+                      <td class="num">{{ s.rating }}</td>
+                      <td class="num">{{ s.wins }}–{{ s.losses }}</td>
                     </tr>
                   }
                 </table>
@@ -95,16 +103,17 @@ import { LadderMatch, LadderView } from '../../core/models';
     .ladder { container-type: inline-size; }
     .body { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 1.25rem; align-items: start; }
     @container (max-width: 32rem) { .body { grid-template-columns: 1fr; } }
-    .ladder { background: var(--surface); border: 1px solid var(--border); border-radius: 10px; padding: 1rem; }
+    .ladder { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius-lg); padding: 1.1rem 1.25rem; box-shadow: var(--shadow); }
     .ladder > header { display: flex; flex-wrap: wrap; align-items: baseline; gap: .25rem .6rem; }
     h2 { margin: 0; font-size: 1.2rem; }
-    h3 { font-size: .8rem; text-transform: uppercase; letter-spacing: .05em; color: var(--muted); margin: 1rem 0 .4rem; }
+    h3 { font-size: .72rem; font-weight: 700; text-transform: uppercase; letter-spacing: .08em; color: var(--muted); margin: 1rem 0 .45rem; }
     .small { font-size: .8rem; }
-    .queue { margin-left: auto; font-size: .8rem; color: var(--muted); }
-    .queue.on { color: var(--accent); font-weight: 600; }
+    .queue { margin-left: auto; display: inline-flex; align-items: center; font-size: .78rem; color: var(--muted); white-space: nowrap;
+             padding: .2rem .55rem; border: 1px solid var(--border); border-radius: 999px; }
+    .queue.on { color: var(--accent-hover); border-color: rgb(123 107 255 / .4); font-weight: 600; }
     .match { display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; gap: .1rem .6rem;
-             padding: .45rem .6rem; margin-bottom: .4rem; border: 1px solid var(--border); border-left: 4px solid var(--accent);
-             border-radius: 6px; background: var(--bg); }
+             padding: .5rem .7rem; margin-bottom: .4rem; border: 1px solid var(--border); border-left: 3px solid var(--accent);
+             border-radius: var(--radius-sm); background: var(--bg); }
     .match.accept, .match.reported { border-left-color: var(--warn); }
     .match.disputed { border-left-color: var(--bad); }
     .p { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 600; }
@@ -112,16 +121,18 @@ import { LadderMatch, LadderView } from '../../core/models';
     .p.win { color: var(--ok); }
     .mid { color: var(--muted); font-variant-numeric: tabular-nums; }
     .state { grid-column: 1 / -1; text-align: center; }
-    table { width: 100%; border-collapse: collapse; font-size: .95rem; }
-    th { text-align: left; color: var(--muted); font-weight: normal; font-size: .8rem; }
-    td, th { padding: .25rem .3rem; border-bottom: 1px solid var(--border); }
-    td:first-child { color: var(--muted); width: 2rem; }
-    tr.fresh td { color: var(--muted); }
-    tr td.status { text-align: right; font-size: .8rem; color: var(--accent); white-space: nowrap; }
+    .status { margin-left: .35rem; font-size: .68rem; font-weight: 700; text-transform: uppercase; letter-spacing: .05em;
+              color: var(--accent-hover); background: var(--accent-soft); border-radius: 999px; padding: .05rem .45rem; white-space: nowrap; }
+    .live-dot { display: inline-block; width: .45rem; height: .45rem; margin-right: .35rem; border-radius: 50%; background: var(--faint); }
+    .queue.on .live-dot { background: var(--accent); animation: blink 1s ease-in-out infinite alternate; }
+    @keyframes blink { to { opacity: .3; } }
+    @media (max-width: 30rem) { .ladder { padding: .95rem .85rem; border-radius: var(--radius); } }
   `,
 })
 export class LadderOverview {
   private readonly live = inject(LiveService);
+  private readonly session = inject(SessionService);
+  protected readonly myId = computed(() => this.session.me()?.userId ?? '');
   /** Re-renders running times every few seconds. */
   private readonly tick = signal(0);
 

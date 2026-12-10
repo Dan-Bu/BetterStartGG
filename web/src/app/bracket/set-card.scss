@@ -10,9 +10,13 @@
   box-sizing: border-box;
   background: var(--surface);
   border: 1px solid var(--border);
-  border-radius: 6px;
+  border-radius: var(--radius-sm);
   overflow: hidden;
   font-size: 0.875rem;
+  box-shadow: 0 1px 2px rgb(0 0 0 / 0.3);
+  transition:
+    border-color var(--ease),
+    box-shadow var(--ease);
 
   &.pickable {
     cursor: pointer;
@@ -20,6 +24,7 @@
     &:hover,
     &:focus-visible {
       border-color: var(--accent);
+      box-shadow: var(--ring);
       outline: none;
     }
   }
@@ -33,7 +38,7 @@
   font-size: 0.75em;
   line-height: 1;
   color: var(--muted);
-  background: rgba(255, 255, 255, 0.03);
+  background: var(--surface-2);
 }
 
 .ident {
@@ -76,10 +81,14 @@
   text-align: right;
 }
 
-.winner .name,
-.winner .score {
+.winner .name {
   font-weight: 700;
   color: var(--text);
+}
+
+.winner .score {
+  font-weight: 700;
+  color: var(--ok);
 }
 
 .loser {
@@ -113,5 +122,6 @@
 }
 
 .row.drop {
-  background: color-mix(in srgb, var(--accent) 30%, var(--surface));
+  background: var(--accent-soft);
+  box-shadow: inset 0 0 0 1px var(--accent);
 }

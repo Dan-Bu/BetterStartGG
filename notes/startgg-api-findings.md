@@ -49,7 +49,7 @@ Phase group state: 1 = not started, 2 = started. It **stays 2 after resetting al
   assignStation, assignStream, deletePhase, deleteStation, deleteWave, generateRegistrationToken, markSetCalled,
   markSetInProgress, registerForTournament, reportBracketSet, resetSet, resolveScheduleConflicts, swapSeeds,
   updateBracketSet, updatePhaseGroups, updatePhaseSeeding, updateVodUrl, upsertPhase, upsertStation, upsertWave).
-- So tournaments and events are created on start.gg; BetterStartGG can then add phases
+- So tournaments and events are created on start.gg; Callout can then add phases
   (`upsertPhase`) and stations (`upsertStation`).
 - `upsertPhase(eventId, payload: {name, groupCount, bracketType})` works on an existing event (verified with
   2 pools, then `deletePhase`); deleting a phase also deletes its groups. Without `phaseId` it appends a phase.

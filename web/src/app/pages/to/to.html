@@ -10,7 +10,7 @@
         @if (me.isLocal) {
           <a class="button" routerLink="/setup">Set up login</a>
         } @else {
-          <p class="muted">Set it up on the laptop running BetterStartGG first.</p>
+          <p class="muted">Set it up on the laptop running Callout first.</p>
         }
       } @else {
         <p>Log in with the start.gg account that owns or admins this tournament.</p>
@@ -20,6 +20,63 @@
   } @else {
     <div class="layout">
       <section class="board">
+        @if (live.events().length > 1) {
+          <nav class="event-tabs" role="tablist" aria-label="Events">
+            @for (e of live.events(); track e.id) {
+              @let st = tabStats().get(e.id);
+              <button type="button" role="tab" [class.on]="e.id === eventId() && !searching()" [attr.aria-selected]="e.id === eventId()" (click)="pickEvent(e.id); query.set('')">
+                <span class="name">
+                  {{ e.name }}
+                  @if (live.schedule()?.auto?.[e.id]) {
+                    <span class="auto-tag" title="Automatic mode">Auto</span>
+                  }
+                </span>
+                <span class="meta">
+                  {{ st?.live ?? 0 }} on · {{ st?.ready ?? 0 }} ready
+                  @if (st?.attention) {
+                    <span class="pill bad" title="Reports to confirm, conflicts">{{ st?.attention }}</span>
+                  }
+                </span>
+              </button>
+            }
+          </nav>
+        }
+
+        @if (event(); as ev) {
+          <div class="event-bar" [class.on]="auto()">
+            <label class="switch" [title]="auto() ? 'Callout calls sets to free stations by itself' : 'Call sets yourself'">
+              <input type="checkbox" [checked]="auto()" [disabled]="autoBusy()" (change)="setAuto($any($event.target).checked)" />
+              <span class="track" aria-hidden="true"></span>
+              <span class="lbl">
+                <strong>Automatic mode</strong>
+                <span class="muted small">
+                  @if (auto()) {
+                    {{ autoNote() || 'Calls the most urgent set whenever a station is free.' }}
+                  } @else {
+                    Let Callout call sets to free stations, losers side included.
+                  }
+                </span>
+              </span>
+            </label>
+            <div class="ev-stations">
+              <span class="muted small">Stations</span>
+              @for (s of ownStations(); track s.station.id) {
+                <span class="chip" [class.busy]="s.set" [title]="s.set ? s.set.names.join(' vs ') : 'free'">{{ s.station.number }}</span>
+              }
+              @if (sharedStations().length) {
+                <span class="muted small">{{ ownStations().length ? '+' : '' }} shared</span>
+                @for (s of sharedStations(); track s.station.id) {
+                  <span class="chip shared" [class.busy]="s.set" [title]="s.set ? s.set.names.join(' vs ') + ' · ' + s.set.group.eventName : 'free'">{{ s.station.number }}</span>
+                }
+              }
+              @if (!stations().length) {
+                <span class="muted small">none</span>
+              }
+              <button type="button" class="link small" (click)="tab.set('stations')">Edit</button>
+            </div>
+          </div>
+        }
+
         <div class="toolbar">
           <input
             #search
@@ -29,13 +86,8 @@
             (ngModelChange)="query.set($event)"
             aria-label="Find player or set"
           />
-          @if (live.events().length > 1) {
-            <select [ngModel]="eventFilter()" (ngModelChange)="eventFilter.set($event)" aria-label="Event">
-              <option value="">All events</option>
-              @for (e of live.events(); track e.id) {
-                <option [value]="e.id">{{ e.name }}</option>
-              }
-            </select>
+          @if (searching()) {
+            <span class="muted small">Searching all events</span>
           }
         </div>
         @if (error()) {
@@ -66,8 +118,8 @@
                     @if (r.set.station?.number) {
                       <span class="stn">Station {{ r.set.station?.number }}</span>
                     }
-                    @if (showGroup()) {
-                      <span class="grp muted">{{ live.events().length > 1 ? r.group.eventName + ' · ' : '' }}{{ r.group.label }}</span>
+                    @if (showGroup() || searching()) {
+                      <span class="grp muted">{{ searching() && live.events().length > 1 ? r.group.eventName + ' · ' : '' }}{{ r.group.label }}</span>
                     }
                     @if (r.open) {
                       <span class="sync" [title]="r.open.lastError ?? 'Waiting to reach start.gg'">
@@ -89,6 +141,12 @@
                       <button type="button" [disabled]="busy() === r.key" (click)="confirmClaim(r, true)">Confirm</button>
                       <button type="button" class="ghost" [disabled]="busy() === r.key" (click)="confirmClaim(r, false)">Reject</button>
                     </div>
+                  }
+                  @if (col.id === 'ready' && isHeld(r)) {
+                    <p class="held-note">
+                      Automatic mode skips this one (you moved it back).
+                      <button type="button" class="link" (click)="release(r)">Let it call it</button>
+                    </p>
                   }
                   @if (r.busyNames) {
                     <p class="busy-note">{{ r.busyNames.join(' and ') }} {{ r.busyNames.length > 1 ? 'are' : 'is' }} still in another set</p>
@@ -148,6 +206,7 @@
 
       <aside class="side">
         <div class="tabs" role="tablist">
+          <button type="button" role="tab" [class.on]="tab() === 'stations'" (click)="tab.set('stations')">Stations</button>
           <button type="button" role="tab" [class.on]="tab() === 'outbox'" (click)="tab.set('outbox')">
             Sync
             @if (live.outbox(); as o) {
@@ -159,25 +218,43 @@
               }
             }
           </button>
-          <button type="button" role="tab" [class.on]="tab() === 'stations'" (click)="tab.set('stations')">Stations</button>
           <button type="button" role="tab" [class.on]="tab() === 'audit'" (click)="showAudit()">Log</button>
         </div>
 
         @if (tab() === 'stations') {
-          @for (s of stations(); track s.station.id) {
+          @if (live.events().length > 1) {
+            <p class="muted small">Give each station to an event, or share it. An event uses its own stations first, then shared ones.</p>
+          }
+          @for (s of allStations(); track s.station.id) {
             <div class="stn-row" [class.busy]="s.set">
               <strong>{{ s.station.number }}</strong>
-              @if (s.set; as r) {
-                <span>{{ r.names.join(' vs ') }} <span class="muted small">{{ r.set.state === 6 ? 'called' : 'playing' }}</span></span>
-              } @else {
-                <span class="muted">free</span>
+              <div class="stn-what">
+                @if (s.set; as r) {
+                  <span>{{ r.names.join(' vs ') }} <span class="muted small">{{ r.set.state === 6 ? 'called' : 'playing' }}</span></span>
+                } @else {
+                  <span class="muted">free</span>
+                }
+                @if (live.events().length > 1) {
+                  <select class="owner" [attr.aria-label]="'Event of station ' + s.station.number" (change)="setOwner(s, $any($event.target).value)">
+                    <option value="" [selected]="!s.owner">Shared</option>
+                    @for (e of live.events(); track e.id) {
+                      <option [value]="e.id" [selected]="s.owner === e.id">{{ e.name }}</option>
+                    }
+                  </select>
+                }
+              </div>
+              @if (!s.set) {
                 <button type="button" class="x" [disabled]="stationBusy()" (click)="removeStation(s.station)" [attr.aria-label]="'Delete station ' + s.station.number">×</button>
               }
             </div>
           } @empty {
-            <p class="muted small">No stations yet. With stations, "Call" puts the set on the lowest free one.</p>
+            <p class="muted small">No stations yet. With stations, "Call" puts the set on the lowest free one, and automatic mode can run.</p>
           }
-          <p><button type="button" [disabled]="stationBusy()" (click)="addStation()">Add station</button></p>
+          <p>
+            <button type="button" [disabled]="stationBusy()" (click)="addStation()">
+              Add station{{ live.events().length > 1 && event() ? ' for ' + event()!.name : '' }}
+            </button>
+          </p>
         } @else if (tab() === 'outbox') {
           @if (live.status(); as st) {
             <p class="muted small">

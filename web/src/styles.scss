@@ -1,18 +1,41 @@
+// Callout design system: one set of tokens and base components for
+// every page. Base rules use :where() (zero specificity), so a component's
+// own layout rules always win, while look and feel come from here.
+
 :root {
   color-scheme: dark;
-  --bg: #111316;
-  --surface: #1a1d22;
-  --border: #2a2f37;
-  --text: #e8eaed;
-  --muted: #9aa0a6;
-  --accent: #4f8cff;
-  --ok: #34c759;
-  --warn: #ffb020;
-  --bad: #ff5a5f;
 
-  font: 16px/1.5 system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+  // Surfaces, darkest to lightest.
+  --bg: #0c0e13; // page, inset fields
+  --surface: #14171f; // cards, bars
+  --surface-2: #1c202b; // raised controls, hover
+  --border: #262b37;
+  --border-strong: #363c4d;
+
+  --text: #edf0f6;
+  --muted: #8e95a8;
+  --faint: #626a7e;
+
+  // Accent: players, primary actions. Warn (amber) marks TO things.
+  --accent: #7b6bff;
+  --accent-hover: #9083ff;
+  --accent-soft: rgb(123 107 255 / 0.14);
+  --ok: #37d39a;
+  --warn: #ffb547;
+  --bad: #ff5d6c;
+
+  --radius-sm: 8px;
+  --radius: 12px;
+  --radius-lg: 16px;
+  --shadow: 0 1px 2px rgb(0 0 0 / 0.35), 0 10px 30px rgb(0 0 0 / 0.22);
+  --ring: 0 0 0 3px rgb(123 107 255 / 0.38);
+  --ease: 0.15s ease;
+
+  font: 16px/1.55 'Segoe UI Variable Text', 'Segoe UI', system-ui, -apple-system, 'Helvetica Neue', Arial, sans-serif;
   background: var(--bg);
   color: var(--text);
+  -webkit-font-smoothing: antialiased;
+  text-rendering: optimizeLegibility;
 }
 
 * {
@@ -21,15 +44,60 @@
 
 body {
   margin: 0;
+  min-height: 100vh;
+  // A faint glow behind the top of every page.
+  background:
+    radial-gradient(70rem 28rem at 15% -12rem, rgb(123 107 255 / 0.09), transparent 70%),
+    radial-gradient(50rem 22rem at 100% -10rem, rgb(255 181 71 / 0.04), transparent 70%),
+    var(--bg);
+  background-attachment: fixed;
 }
 
-a {
-  color: var(--accent);
+::selection {
+  background: rgb(123 107 255 / 0.4);
+}
+
+// ---------------------------------------------------------------- type
+
+:where(h1, h2, h3, h4) {
+  line-height: 1.25;
+  letter-spacing: -0.015em;
 }
 
 h1 {
   margin: 0 0 1rem;
-  font-size: 1.6rem;
+  font-size: 1.75rem;
+  font-weight: 700;
+  letter-spacing: -0.025em;
+}
+
+:where(h2) {
+  font-size: 1.2rem;
+  font-weight: 650;
+}
+
+:where(h3) {
+  font-size: 1rem;
+  font-weight: 650;
+}
+
+:where(a:not(.button)) {
+  color: var(--accent-hover);
+  text-decoration-color: rgb(144 131 255 / 0.4);
+  text-underline-offset: 2px;
+  transition: color var(--ease), text-decoration-color var(--ease);
+  &:hover {
+    text-decoration-color: currentColor;
+  }
+}
+
+code {
+  font-family: ui-monospace, 'Cascadia Mono', Consolas, monospace;
+  font-size: 0.88em;
+  padding: 0.1rem 0.35rem;
+  border-radius: 6px;
+  background: var(--surface-2);
+  border: 1px solid var(--border);
 }
 
 .muted {
@@ -40,29 +108,108 @@ h1 {
   color: var(--bad);
 }
 
-input {
-  font: inherit;
-  padding: 0.5rem 0.6rem;
-  background: var(--bg);
-  color: var(--text);
-  border: 1px solid var(--border);
-  border-radius: 6px;
+.ok {
+  color: var(--ok);
 }
 
-button,
-.button {
+.warn {
+  color: var(--warn);
+}
+
+.small {
+  font-size: 0.85rem;
+}
+
+// ---------------------------------------------------------------- buttons
+// Primary by default; .alt (secondary), .ghost (quiet), .danger, .link.
+
+:where(button, .button) {
   font: inherit;
-  display: inline-block;
+  font-size: 0.925rem;
+  font-weight: 600;
+  line-height: 1.2;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.4rem;
+  min-height: 2.25rem;
   padding: 0.5rem 1rem;
   background: var(--accent);
   color: #fff;
-  border: 0;
-  border-radius: 6px;
+  border: 1px solid transparent;
+  border-radius: var(--radius-sm);
   cursor: pointer;
   text-decoration: none;
-  &:disabled {
-    opacity: 0.5;
-    cursor: default;
+  transition:
+    background-color var(--ease),
+    border-color var(--ease),
+    color var(--ease),
+    box-shadow var(--ease),
+    transform 0.06s ease;
+}
+
+:where(button, .button):where(:hover:not(:disabled)) {
+  background: var(--accent-hover);
+}
+
+:where(button, .button):where(:active:not(:disabled)) {
+  transform: translateY(1px);
+}
+
+:where(button, .button, a, summary):where(:focus-visible) {
+  outline: none;
+  box-shadow: var(--ring);
+}
+
+:where(button, .button):where(:disabled) {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+:where(button, .button):where(.alt) {
+  background: var(--surface-2);
+  border-color: var(--border);
+  color: var(--text);
+  &:where(:hover:not(:disabled)) {
+    background: #242938;
+    border-color: var(--border-strong);
+  }
+}
+
+:where(button, .button):where(.ghost) {
+  background: transparent;
+  border-color: var(--border);
+  color: var(--muted);
+  &:where(:hover:not(:disabled)) {
+    background: var(--surface-2);
+    border-color: var(--border-strong);
+    color: var(--text);
+  }
+}
+
+:where(button, .button):where(.danger) {
+  &:where(:hover:not(:disabled)) {
+    background: rgb(255 93 108 / 0.12);
+    border-color: var(--bad);
+    color: var(--bad);
+  }
+}
+
+:where(button, .button):where(.link) {
+  min-height: 0;
+  padding: 0;
+  background: none;
+  border: 0;
+  border-radius: 4px;
+  color: var(--accent-hover);
+  font-size: inherit;
+  font-weight: inherit;
+  text-decoration: underline;
+  text-decoration-color: rgb(144 131 255 / 0.4);
+  text-underline-offset: 2px;
+  &:where(:hover:not(:disabled)) {
+    background: none;
+    text-decoration-color: currentColor;
   }
 }
 
@@ -70,16 +217,73 @@ button,
   margin-left: 0.5rem;
 }
 
-// A titled block of a settings page: its own card, so sections read apart.
+// ---------------------------------------------------------------- fields
+
+:where(input:not([type='checkbox'], [type='radio'], [type='range']), select, textarea) {
+  font: inherit;
+  min-height: 2.25rem;
+  padding: 0.45rem 0.7rem;
+  background: var(--bg);
+  color: var(--text);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  transition:
+    border-color var(--ease),
+    box-shadow var(--ease);
+  &:where(:hover:not(:disabled)) {
+    border-color: var(--border-strong);
+  }
+  &:where(:focus) {
+    outline: none;
+    border-color: var(--accent);
+    box-shadow: var(--ring);
+  }
+  &::placeholder {
+    color: var(--faint);
+  }
+}
+
+:where(select) {
+  appearance: none;
+  padding-right: 2rem;
+  cursor: pointer;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='8' fill='none' stroke='%238e95a8' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M1 1.5l5 5 5-5'/%3E%3C/svg%3E");
+  background-repeat: no-repeat;
+  background-position: right 0.7rem center;
+}
+
+:where(select option) {
+  background: var(--surface);
+  color: var(--text);
+}
+
+:where(input[type='checkbox'], input[type='radio']) {
+  accent-color: var(--accent);
+  width: 1.05rem;
+  height: 1.05rem;
+  margin: 0;
+  cursor: pointer;
+}
+
+:where(summary) {
+  cursor: pointer;
+  border-radius: 4px;
+}
+
+// ---------------------------------------------------------------- cards
+
+// A titled block of a page: its own card, so sections read apart.
 .section-card {
   background: var(--surface);
   border: 1px solid var(--border);
-  border-radius: 12px;
-  padding: 1.1rem 1.4rem 1.3rem;
+  border-radius: var(--radius-lg);
+  box-shadow: var(--shadow);
+  padding: 1.15rem 1.4rem 1.3rem;
   margin: 0 0 1.25rem;
   > h2 {
     display: flex;
     align-items: center;
+    flex-wrap: wrap;
     gap: 0.6rem;
     margin: 0 0 0.25rem;
     font-size: 1.15rem;
@@ -91,12 +295,14 @@ button,
   .step {
     display: inline-grid;
     place-items: center;
-    width: 1.6rem;
-    height: 1.6rem;
+    width: 1.65rem;
+    height: 1.65rem;
     border-radius: 50%;
-    background: var(--accent);
-    color: #fff;
-    font-size: 0.9rem;
+    background: var(--accent-soft);
+    color: var(--accent-hover);
+    border: 1px solid rgb(123 107 255 / 0.35);
+    font-size: 0.85rem;
+    font-weight: 700;
     flex: none;
   }
   .badge {
@@ -112,18 +318,317 @@ button,
   }
 }
 
-// Heading over a group of section cards.
+// Heading over a group of cards.
 .group-label {
   margin: 2rem 0 0.75rem;
-  font-size: 0.8rem;
-  font-weight: 600;
+  font-size: 0.75rem;
+  font-weight: 700;
   text-transform: uppercase;
-  letter-spacing: 0.06em;
+  letter-spacing: 0.08em;
   color: var(--muted);
+}
+
+// Small counters and labels.
+.pill {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 1.35rem;
+  padding: 0.05rem 0.45rem;
+  border-radius: 999px;
+  background: var(--warn);
+  color: #1a1204;
+  font-size: 0.72rem;
+  font-weight: 700;
+  line-height: 1.4;
+  &.bad {
+    background: var(--bad);
+    color: #fff;
+  }
+  &.ok {
+    background: var(--ok);
+    color: #04140d;
+  }
+}
+
+// ---------------------------------------------------------------- tables
+
+:where(table) {
+  border-collapse: collapse;
+  font-variant-numeric: tabular-nums;
+}
+
+:where(th) {
+  font-size: 0.75rem;
+  font-weight: 650;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  color: var(--muted);
+  text-align: left;
+}
+
+// ---------------------------------------------------------------- player pages
+
+// Round initial standing in for a profile picture.
+.avatar {
+  display: inline-grid;
+  place-items: center;
+  flex: none;
+  width: 2.75rem;
+  height: 2.75rem;
+  border-radius: 50%;
+  background: linear-gradient(135deg, var(--accent), #c86bff);
+  color: #fff;
+  font-weight: 750;
+  font-size: 1.15rem;
+  text-transform: uppercase;
+  box-shadow: 0 0 0 3px rgb(123 107 255 / 0.18);
+  &.sm {
+    width: 1.9rem;
+    height: 1.9rem;
+    font-size: 0.8rem;
+    box-shadow: none;
+  }
+  &.dim {
+    background: var(--surface-2);
+    color: var(--muted);
+  }
+}
+
+// Page head on player pages: who is logged in, and where.
+.player-head {
+  display: flex;
+  align-items: center;
+  gap: 0.85rem;
+  margin: 0 0 1.1rem;
+  .who {
+    min-width: 0;
+    flex: 1;
+  }
+  .name {
+    font-size: 1.3rem;
+    font-weight: 750;
+    letter-spacing: -0.02em;
+    line-height: 1.2;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .sub {
+    color: var(--muted);
+    font-size: 0.85rem;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+}
+
+// Row of small figures: rating, rank, record.
+.stats {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(5rem, 1fr));
+  gap: 0.5rem;
+  margin: 0.75rem 0 0.25rem;
+}
+.stat {
+  background: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  padding: 0.5rem 0.65rem;
+  .v {
+    display: block;
+    font-size: 1.15rem;
+    font-weight: 700;
+    font-variant-numeric: tabular-nums;
+    letter-spacing: -0.01em;
+    line-height: 1.3;
+  }
+  .l {
+    display: block;
+    font-size: 0.68rem;
+    font-weight: 650;
+    text-transform: uppercase;
+    letter-spacing: 0.07em;
+    color: var(--muted);
+  }
+}
+
+// Win / loss marker in result lists.
+.wl {
+  display: inline-grid;
+  place-items: center;
+  flex: none;
+  width: 1.6rem;
+  height: 1.6rem;
+  border-radius: 6px;
+  font-size: 0.75rem;
+  font-weight: 800;
+  background: var(--surface-2);
+  color: var(--muted);
+  &.w {
+    background: rgb(55 211 154 / 0.15);
+    color: var(--ok);
+  }
+  &.l {
+    background: rgb(255 93 108 / 0.14);
+    color: var(--bad);
+  }
+}
+
+// Result list: one row per match.
+.history {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  overflow: hidden;
+  > * {
+    display: flex;
+    align-items: center;
+    gap: 0.7rem;
+    padding: 0.6rem 0.85rem;
+    border-top: 1px solid var(--border);
+    &:first-child {
+      border-top: 0;
+    }
+  }
+  .what {
+    flex: 1;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .score {
+    color: var(--muted);
+    font-size: 0.875rem;
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+  }
+}
+
+// Centered card for "log in first" and other empty states.
+.empty-card {
+  text-align: center;
+  margin: 1.5rem auto 0;
+  padding: 2rem 1.5rem 1.6rem;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  box-shadow: var(--shadow);
+  background-image: radial-gradient(18rem 9rem at 50% 0, rgb(123 107 255 / 0.14), transparent 70%);
+  .icon {
+    display: inline-grid;
+    place-items: center;
+    width: 3.5rem;
+    height: 3.5rem;
+    margin-bottom: 0.8rem;
+    border-radius: 1rem;
+    background: var(--accent-soft);
+    border: 1px solid rgb(123 107 255 / 0.35);
+    color: var(--accent-hover);
+    svg {
+      width: 1.7rem;
+      height: 1.7rem;
+    }
+  }
+  h1 {
+    margin: 0 0 0.4rem;
+    font-size: 1.5rem;
+  }
+  p {
+    margin: 0.4rem 0;
+  }
+}
+
+// Leaderboard: medal places, the logged-in player highlighted.
+.rank {
+  display: inline-grid;
+  place-items: center;
+  min-width: 1.6rem;
+  height: 1.6rem;
+  padding: 0 0.3rem;
+  border-radius: 999px;
+  font-size: 0.78rem;
+  font-weight: 750;
+  color: var(--muted);
+  background: var(--surface-2);
+  font-variant-numeric: tabular-nums;
+  &.r1 {
+    background: linear-gradient(135deg, #ffd66b, #e7a92a);
+    color: #2a1d00;
+  }
+  &.r2 {
+    background: linear-gradient(135deg, #e6e9f0, #a9b0bf);
+    color: #1b1e25;
+  }
+  &.r3 {
+    background: linear-gradient(135deg, #e5a170, #b86a3a);
+    color: #2a1405;
+  }
+  &.none {
+    background: none;
+    color: var(--faint);
+  }
+}
+
+table.ranking {
+  width: 100%;
+  font-size: 0.95rem;
+  td,
+  th {
+    padding: 0.45rem 0.5rem;
+    border-bottom: 1px solid var(--border);
+  }
+  td:first-child,
+  th:first-child {
+    width: 2.4rem;
+  }
+  td.num,
+  th.num {
+    text-align: right;
+  }
+  td.tag {
+    font-weight: 600;
+  }
+  tr:last-child td {
+    border-bottom: 0;
+  }
+  tr.me td {
+    background: var(--accent-soft);
+    color: var(--text);
+  }
+  tr.me td:first-child {
+    border-radius: var(--radius-sm) 0 0 var(--radius-sm);
+  }
+  tr.me td:last-child {
+    border-radius: 0 var(--radius-sm) var(--radius-sm) 0;
+  }
+  tr.fresh td.tag {
+    color: var(--muted);
+    font-weight: 500;
+  }
+}
+
+// Labelled block on player pages.
+.list-label {
+  margin: 1.75rem 0 0.6rem;
+  font-size: 0.75rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  color: var(--muted);
+}
+
+// ---------------------------------------------------------------- scrollbars
+
+* {
+  scrollbar-width: thin;
+  scrollbar-color: var(--border-strong) transparent;
 }
 
 @media (max-width: 30rem) {
   .section-card {
-    padding: 0.9rem 0.9rem 1rem;
+    padding: 0.95rem 1rem 1.05rem;
+    border-radius: var(--radius);
   }
 }
