@@ -11,8 +11,8 @@
     <h2>
       <span class="step">1</span> start.gg login
       @if (session.me(); as me) {
-        <span class="badge" [class.ok]="me.loggedIn || me.dev" [class.todo]="!me.loggedIn && !me.dev">
-          {{ me.loggedIn ? '✓ ' + me.name : me.dev ? '✓ developer token' : 'not logged in' }}
+        <span class="badge" [class.ok]="me.isTO || me.dev" [class.todo]="!me.isTO && !me.dev">
+          {{ me.isTO ? '✓ ' + me.name : me.dev ? '✓ developer token' : me.loggedIn ? 'not logged in as TO' : 'not logged in' }}
         </span>
       }
     </h2>
@@ -20,10 +20,21 @@
     @if (session.me(); as me) {
       @if (me.loggedIn) {
         <p>
-          Logged in as <strong>{{ me.name }}</strong>
-          {{ me.isTO ? '(tournament organizer)' : '(not an admin of the selected tournament)' }}.
+          Logged in as <strong>{{ me.name }}</strong>{{ me.isTO ? ' (tournament organizer)' : '' }}.
           <button type="button" class="link" (click)="session.logout()">Log out</button>
         </p>
+        @if (!me.isTO && me.loginConfigured) {
+          <p class="warn-box">
+            @if (overview(); as ov) {
+              This login cannot run <strong>{{ ov.name }}</strong>: it is a player login, or the account is not an
+              owner or admin of the tournament on start.gg.
+            } @else {
+              This is a player login. Running a tournament needs the TO login, which asks start.gg for the
+              tournament rights.
+            }
+            <button type="button" (click)="session.login('to', '/setup')">Log in as TO</button>
+          </p>
+        }
       } @else if (me.dev) {
         <p class="muted">Using the developer token from .env on this laptop.</p>
       }

@@ -100,7 +100,7 @@ import { SessionService } from '../../core/session.service';
           @if (!publicUrl()) {
             <p class="reach">
               @switch (live.tunnel()?.state) {
-                @case ('downloading') { Getting the internet link ready: downloading Cloudflare's tool… }
+                @case ('downloading') { Getting the internet link ready: downloading Cloudflare's tool… {{ live.tunnel()?.progress }} }
                 @case ('starting') { Starting the internet link… }
                 @case ('error') { The internet link has a problem and keeps retrying: {{ live.tunnel()?.error }} }
                 @default {

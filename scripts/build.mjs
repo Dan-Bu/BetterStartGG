@@ -61,6 +61,15 @@ for (const t of selected) {
   );
 }
 
+// Cloudflare's cloudflared for "Players from anywhere": bundled for Windows
+// when this machine has it already (data/tools), so the stick does not have
+// to download ~60 MB at the venue. Other systems download it on first use.
+const cloudflared = join(root, 'data', 'tools', 'cloudflared.exe');
+if (selected.some((t) => t.goos === 'windows') && existsSync(cloudflared)) {
+  cpSync(cloudflared, join(outDir, 'cloudflared.exe'));
+  console.log('bundled cloudflared.exe (Windows)');
+}
+
 writeFileSync(
   join(outDir, 'README.txt'),
   `Callout ${version}
@@ -145,8 +154,9 @@ their own column.
 PLAYERS FROM ANYWHERE (optional)
 --------------------------------
 Event setup -> "Players from anywhere" -> On. Callout starts a
-free Cloudflare tunnel (no account; the first time it downloads
-Cloudflare's cloudflared, about 40 MB, into the data folder) and shows
+free Cloudflare tunnel (no account; the Windows version brings
+cloudflared.exe along, other systems download it once, about 60 MB,
+into the data folder) and shows
 an https address and QR code on the home page and projector. Players
 can then play the ladder over mobile data. TO tools stay on
 the venue Wi-Fi. The address changes on every start; it stays on until

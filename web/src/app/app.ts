@@ -22,6 +22,14 @@ export class App {
   private readonly path = signal('/');
   /** Bracket last looked at, so the Brackets tab goes back to it. */
   private readonly lastEvent = signal<string | null>(null);
+  /**
+   * Log in from the top bar: on the laptop that is the TO (who needs the
+   * tournament rights); on other devices a player.
+   */
+  protected logIn() {
+    this.session.login(this.info.info.value()?.isLocal ? 'to' : 'player');
+  }
+
   /** Organizer links: on the laptop itself, or for a logged-in TO. */
   protected readonly organizer = computed(() => !!this.info.info.value()?.isLocal || this.session.isTO());
 

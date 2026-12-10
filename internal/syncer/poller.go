@@ -119,7 +119,7 @@ func NormalizeSlug(s string) (string, error) {
 // without changing what is watched.
 func (p *Poller) LoadTournament(ctx context.Context, slugOrURL string) (*Overview, error) {
 	if !p.hasToken() {
-		return nil, errors.New("no start.gg login configured")
+		return nil, errors.New("log in as TO first (step 1 above)")
 	}
 	slug, err := NormalizeSlug(slugOrURL)
 	if err != nil {

@@ -134,6 +134,8 @@ export interface ServerInfo {
 export interface TunnelStatus {
   enabled: boolean;
   state: 'off' | 'downloading' | 'starting' | 'running' | 'error';
+  /** Download progress of cloudflared, e.g. "23 of 55 MB". */
+  progress?: string;
   url?: string;
   error?: string;
 }

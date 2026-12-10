@@ -11,6 +11,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"runtime"
+	"strings"
 	"testing"
 	"time"
 )
@@ -158,5 +159,41 @@ func TestRunReportsURL(t *testing.T) {
 		case <-deadline:
 			t.Fatalf("no URL; status %+v", m.Status())
 		}
+	}
+}
+
+// A download that stops sending is given up after stallTimeout; a slow one
+// that keeps sending is not cut off.
+func TestDownloadStall(t *testing.T) {
+	old := stallTimeout
+	stallTimeout = 300 * time.Millisecond
+	defer func() { stallTimeout = old }()
+
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Length", "100")
+		for i := 0; i < 5; i++ { // slow but steady: 5 × 200 ms, longer than stallTimeout in total
+			_, _ = w.Write(make([]byte, 10))
+			w.(http.Flusher).Flush()
+			time.Sleep(200 * time.Millisecond)
+		}
+		if r.URL.Path == "/slow" {
+			_, _ = w.Write(make([]byte, 50))
+			return
+		}
+		<-r.Context().Done() // then nothing more
+	}))
+	defer srv.Close()
+	m := New(Options{ToolsDir: t.TempDir()})
+
+	if b, err := m.get(context.Background(), srv.URL+"/slow"); err != nil || len(b) != 100 {
+		t.Fatalf("slow download: %d bytes, %v", len(b), err)
+	}
+	start := time.Now()
+	_, err := m.get(context.Background(), srv.URL+"/stall")
+	if err == nil || !strings.Contains(err.Error(), "no data") {
+		t.Fatalf("stalled download: %v", err)
+	}
+	if time.Since(start) > 3*time.Second {
+		t.Fatalf("gave up only after %s", time.Since(start))
 	}
 }

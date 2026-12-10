@@ -60,7 +60,7 @@ export class TunnelSettings {
   protected readonly stateText = computed(() => {
     switch (this.t()?.state) {
       case 'downloading':
-        return 'Downloading cloudflared…';
+        return `Downloading cloudflared… ${this.t()?.progress ?? ''}`.trim();
       case 'starting':
         return 'Starting…';
       case 'running':

@@ -120,3 +120,19 @@ img,
   }
 }
 
+
+// "This login can't run the tournament" with the way out.
+.warn-box {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.6rem 1rem;
+  padding: 0.7rem 0.9rem;
+  border-radius: var(--radius-sm);
+  background: rgb(255 181 71 / 0.1);
+  border: 1px solid rgb(255 181 71 / 0.35);
+  color: var(--text);
+  button {
+    margin-left: auto;
+  }
+}

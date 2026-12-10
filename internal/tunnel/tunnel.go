@@ -45,7 +45,13 @@ type Status struct {
 	State   string `json:"state"`
 	URL     string `json:"url,omitempty"` // https://<random>.trycloudflare.com
 	Error   string `json:"error,omitempty"`
+	// Progress of the cloudflared download, e.g. "23 of 55 MB".
+	Progress string `json:"progress,omitempty"`
 }
+
+// stallTimeout: a download giving no data this long is given up (and
+// retried). Slow connections are fine as long as data keeps coming.
+var stallTimeout = 60 * time.Second
 
 // Options configures the manager.
 type Options struct {
@@ -75,7 +81,11 @@ const releaseAPI = "https://api.github.com/repos/cloudflare/cloudflared/releases
 // New returns a stopped manager.
 func New(opts Options) *Manager {
 	if opts.HTTPClient == nil {
-		opts.HTTPClient = &http.Client{Timeout: 5 * time.Minute}
+		// No total time limit: the download is ~60 MB and venue internet can
+		// be slow. Stalls are caught by stallTimeout instead.
+		t := http.DefaultTransport.(*http.Transport).Clone()
+		t.ResponseHeaderTimeout = 30 * time.Second
+		opts.HTTPClient = &http.Client{Transport: t}
 	}
 	if opts.ReleaseAPI == "" {
 		opts.ReleaseAPI = releaseAPI
@@ -365,15 +375,63 @@ func (m *Manager) get(ctx context.Context, url string) ([]byte, error) {
 		return nil, err
 	}
 	req.Header.Set("User-Agent", "Callout")
+	// Cancelled when no data arrives for stallTimeout.
+	parent := ctx
+	ctx, cancel := context.WithCancel(ctx)
+	defer cancel()
+	req = req.WithContext(ctx)
+	stall := time.AfterFunc(stallTimeout, cancel)
+	defer stall.Stop()
+	stalled := func(err error) error {
+		if parent.Err() == nil && ctx.Err() != nil {
+			return fmt.Errorf("no data from %s for %s; check the internet connection", req.URL.Host, stallTimeout)
+		}
+		return err
+	}
+
 	resp, err := m.opts.HTTPClient.Do(req)
 	if err != nil {
-		return nil, err
+		return nil, stalled(err)
 	}
 	defer resp.Body.Close()
 	if resp.StatusCode != http.StatusOK {
 		return nil, fmt.Errorf("HTTP %d from %s", resp.StatusCode, req.URL.Host)
 	}
-	return io.ReadAll(io.LimitReader(resp.Body, 200<<20))
+	var buf bytes.Buffer
+	chunk := make([]byte, 64<<10)
+	var shown time.Time
+	for {
+		n, err := resp.Body.Read(chunk)
+		if n > 0 {
+			buf.Write(chunk[:n])
+			stall.Reset(stallTimeout)
+			if buf.Len() > 200<<20 {
+				return nil, fmt.Errorf("download from %s is too large", req.URL.Host)
+			}
+			if big := resp.ContentLength > 1<<20; big && time.Since(shown) > 500*time.Millisecond {
+				shown = time.Now()
+				m.progress(buf.Len(), resp.ContentLength)
+			}
+		}
+		if errors.Is(err, io.EOF) {
+			return buf.Bytes(), nil
+		}
+		if err != nil {
+			return nil, stalled(err)
+		}
+	}
+}
+
+// progress shows how far the cloudflared download is.
+func (m *Manager) progress(done int, total int64) {
+	m.mu.Lock()
+	st := m.status
+	m.mu.Unlock()
+	if st.State != StateDownloading {
+		return
+	}
+	st.Progress = fmt.Sprintf("%d of %d MB", done>>20, total>>20)
+	m.set(st)
 }
 
 func (m *Manager) getJSON(ctx context.Context, url string, v any) error {

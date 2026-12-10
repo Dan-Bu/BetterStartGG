@@ -35,7 +35,7 @@ func (p *Poller) MyTournaments(ctx context.Context) ([]TournamentSummary, error)
 		if len(recent) > 0 {
 			return recent, nil
 		}
-		return nil, errors.New("no start.gg login configured")
+		return nil, errors.New("log in as TO first (step 1 above)")
 	}
 	ctx = startgg.WithPriority(ctx, startgg.PriorityInteractive)
 	var me string
