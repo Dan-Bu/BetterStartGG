@@ -10,6 +10,7 @@ import (
 	"github.com/Dan-Bu/BetterStartGG/internal/actions"
 	"github.com/Dan-Bu/BetterStartGG/internal/auth"
 	"github.com/Dan-Bu/BetterStartGG/internal/public"
+	"github.com/Dan-Bu/BetterStartGG/internal/startgg"
 	"github.com/Dan-Bu/BetterStartGG/internal/store"
 	"github.com/Dan-Bu/BetterStartGG/internal/syncer"
 )
@@ -81,8 +82,9 @@ func (s *Server) me(w http.ResponseWriter, r *http.Request) {
 	if loggedIn {
 		if es := s.Poller.EntrantsOfUser(id.UserID); len(es) > 0 {
 			entrants = es
-		} else {
-			s.Poller.RefreshRosterSoon() // maybe registered late
+		}
+		if s.missingFromOpenEvent(entrants) {
+			s.Poller.RefreshRosterSoon() // maybe just registered on start.gg
 		}
 	}
 	writeJSON(w, http.StatusOK, struct {
@@ -93,6 +95,28 @@ func (s *Server) me(w http.ResponseWriter, r *http.Request) {
 		// Entrants this user plays as in the selected events.
 		Entrants []syncer.Entrant `json:"entrants"`
 	}{loggedIn, s.Auth.Configured(r.Context()), isLoopback(r), id, entrants})
+}
+
+// missingFromOpenEvent: the player is not (yet) in a selected event that has
+// not started, so they may be registering right now.
+func (s *Server) missingFromOpenEvent(mine []syncer.Entrant) bool {
+	in := map[string]bool{}
+	for _, e := range mine {
+		in[e.EventID] = true
+	}
+	snap := s.Poller.Snapshot()
+	if snap.Overview == nil {
+		return false
+	}
+	for _, id := range snap.Config.EventIDs {
+		for _, e := range snap.Overview.Events {
+			if e != nil && e.Id != nil && string(*e.Id) == id && !in[id] &&
+				(e.State == nil || *e.State == startgg.ActivityStateCreated) {
+				return true
+			}
+		}
+	}
+	return false
 }
 
 func (s *Server) oauthGet(w http.ResponseWriter, r *http.Request) {

@@ -1,4 +1,4 @@
-import { Component, computed, inject, signal } from '@angular/core';
+import { Component, DestroyRef, computed, inject, signal } from '@angular/core';
 import { LiveService } from '../../core/live.service';
 import { SessionService } from '../../core/session.service';
 import { ReportPayload, SetClaim, SetData, SetState } from '../../core/models';
@@ -17,7 +17,7 @@ interface MySet {
 }
 
 /**
- * Player page: log in with start.gg, join an event that has not started,
+ * Player page: log in with start.gg (registering happens on start.gg's own page),
  * see your current and next set and report it. A report goes to start.gg
  * once the opponent (or a TO) confirms it.
  */
@@ -28,28 +28,29 @@ interface MySet {
     @if (session.me(); as me) {
       @if (!me.loggedIn) {
         <section class="center">
-          <h1>Join an event</h1>
+          <h1>My matches</h1>
           @if (me.loginConfigured) {
-            <p>Log in with your start.gg account to join an event, see your matches and report results.</p>
+            <p>Log in with your start.gg account to see your matches and report results.</p>
             <button type="button" class="big" (click)="session.login('player', '/join')">Log in with start.gg</button>
             <p class="muted small">Your login stays on this device.</p>
           } @else {
             <p class="muted">Login is not set up at this event. Register on start.gg, or tell the TO.</p>
           }
+          @if (registerUrl(); as url) {
+            <p class="muted small">Not signed up yet? <a [href]="url" target="_blank" rel="noopener">Register on start.gg</a></p>
+          }
         </section>
       } @else {
-        @for (e of joinable(); track e.id) {
+        @if (joinable().length && registerUrl(); as url) {
           <article class="set join">
             <div class="status">Not registered yet</div>
-            <div class="vs">{{ e.name }}</div>
-            <div class="muted small">{{ e.videogame?.displayName }} · {{ e.numEntrants }} entrants</div>
-            <button type="button" class="big" [disabled]="joining() === e.id" (click)="join(e.id)">
-              {{ joining() === e.id ? 'Registering…' : 'Join ' + e.name }}
-            </button>
+            <div class="vs">{{ joinableNames() }}</div>
+            <a class="big button" [href]="url" target="_blank" rel="noopener">Register here!</a>
+            <p class="muted small">
+              Registration happens on start.gg. Come back here afterwards: you show up within a minute.
+              <button type="button" class="link" (click)="session.refresh()">Check now</button>
+            </p>
           </article>
-        }
-        @if (joined()) {
-          <p class="ok" role="status">{{ joined() }}</p>
         }
         @if (!me.entrants.length && !joinable().length) {
           <p>
@@ -127,6 +128,7 @@ interface MySet {
     section.center { margin-top: 2rem; }
     .small { font-size: .85rem; }
     .big { width: 100%; padding: .8rem; font-size: 1.05rem; margin-top: .6rem; }
+    a.big { display: block; box-sizing: border-box; text-align: center; font-weight: 600; }
     button.link { background: none; border: 0; padding: 0; color: var(--accent); text-decoration: underline; font-size: inherit; }
     .set { background: var(--surface); border: 1px solid var(--border); border-left: 4px solid var(--border); border-radius: 10px;
            padding: .8rem 1rem; margin-bottom: .8rem; }
@@ -153,8 +155,6 @@ export class JoinPage {
   protected readonly session = inject(SessionService);
   protected readonly SetState = SetState;
   protected readonly error = signal('');
-  protected readonly joining = signal<string | null>(null);
-  protected readonly joined = signal('');
   protected readonly reporting = signal<string | null>(null);
   protected readonly busy = signal(false);
 
@@ -203,20 +203,25 @@ export class JoinPage {
     const mine = new Set((this.session.me()?.entrants ?? []).map((e) => e.eventId));
     return this.live.events().filter((e) => e.state === 'CREATED' && !mine.has(e.id));
   });
+  protected readonly joinableNames = computed(() => this.joinable().map((e) => e.name).join(' · '));
 
-  protected async join(eventId: string) {
-    this.error.set('');
-    this.joined.set('');
-    this.joining.set(eventId);
-    const err = await this.session.post('/api/join', { eventIds: [eventId] });
-    this.joining.set(null);
-    if (err) {
-      this.error.set(err);
-      return;
-    }
-    const name = this.live.events().find((e) => e.id === eventId)?.name ?? 'the event';
-    this.joined.set(`You're in ${name}. The TO places you in the bracket before it starts.`);
-    await this.session.refresh();
+  /** start.gg's sign-up page of this tournament. */
+  protected readonly registerUrl = computed(() => {
+    const slug = this.live.snapshot()?.overview?.slug;
+    return slug ? `https://www.start.gg/${slug}/register` : null;
+  });
+
+  constructor() {
+    // Back from registering on start.gg: look again whether we're in now.
+    const back = () => {
+      if (document.visibilityState === 'visible' && this.joinable().length) void this.session.refresh();
+    };
+    document.addEventListener('visibilitychange', back);
+    const timer = setInterval(back, 30_000);
+    inject(DestroyRef).onDestroy(() => {
+      document.removeEventListener('visibilitychange', back);
+      clearInterval(timer);
+    });
   }
 
   /** My sets, split into: playable now, waiting for an opponent, finished. */

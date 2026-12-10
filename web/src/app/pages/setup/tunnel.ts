@@ -6,9 +6,9 @@ import { SessionService } from '../../core/session.service';
 @Component({
   selector: 'app-tunnel-settings',
   template: `
-    <section class="tunnel">
+    <section class="section-card tunnel">
       <h2>Players from anywhere</h2>
-      <p class="muted">
+      <p class="lead">
         Lets players play the ladder and join events over mobile data, not only on the venue Wi-Fi.
         BetterStartGG opens a free Cloudflare tunnel (no account needed) and shows its address and QR code
         on the home page and the projector. TO tools stay on the venue network.
@@ -34,7 +34,6 @@ import { SessionService } from '../../core/session.service';
     </section>
   `,
   styles: `
-    .tunnel { margin: 1.5rem 0; }
     .switch { display: flex; align-items: center; gap: .6rem; font-weight: 600; }
     .switch input { width: 1.2rem; height: 1.2rem; }
     .state { font-weight: normal; color: var(--muted); }

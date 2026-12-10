@@ -1,4 +1,5 @@
-<h1>Tournament setup</h1>
+<h1>Event setup</h1>
+<p class="muted intro">Connect start.gg, pick your tournament and the events BetterStartGG runs.</p>
 
 @if (!info.info.value()?.isLocal && !session.isTO()) {
   <p>Setup is only available on the laptop running BetterStartGG, or for a logged-in TO.</p>
@@ -6,8 +7,16 @@
     <button type="button" (click)="session.login('to', '/setup')">Log in with start.gg as TO</button>
   }
 } @else {
-  <section class="login">
-    <h2>start.gg login</h2>
+  <section class="section-card login">
+    <h2>
+      <span class="step">1</span> start.gg login
+      @if (session.me(); as me) {
+        <span class="badge" [class.ok]="me.loggedIn || me.dev" [class.todo]="!me.loggedIn && !me.dev">
+          {{ me.loggedIn ? '✓ ' + me.name : me.dev ? '✓ developer token' : 'not logged in' }}
+        </span>
+      }
+    </h2>
+    <p class="lead">BetterStartGG acts on start.gg with the TO's login.</p>
     @if (session.me(); as me) {
       @if (me.loggedIn) {
         <p>
@@ -44,78 +53,97 @@
     }
   </section>
 
-  <h2>Your tournaments</h2>
-  @if (mine(); as list) {
-    <div class="tournaments">
-      @for (t of list; track t.id) {
-        <button
-          type="button"
-          class="tournament"
-          [class.active]="t.slug === overview()?.slug"
-          [class.past]="isPast(t)"
-          [disabled]="busy()"
-          (click)="pick(t.slug)"
-        >
-          @if (t.imageUrl) {
-            <img [src]="t.imageUrl" alt="" width="48" height="48" loading="lazy" />
-          } @else {
-            <span class="img-placeholder"></span>
-          }
-          <span class="text">
-            <strong>{{ t.name }}</strong>
-            <span class="muted">
-              {{ t.startAt * 1000 | date: 'mediumDate' }}
-              @if (t.city) { · {{ t.city }} }
-              @if (!t.recent) { · {{ t.numAttendees }} attendees }
-            </span>
-          </span>
-          <span class="role" [title]="t.recent ? 'Set up on this BetterStartGG before (start.gg does not list unpublished tournaments)' : ''">
-            {{ t.recent ? 'Recent' : t.isOwner ? 'Owner' : 'Admin' }}
-          </span>
-        </button>
-      } @empty {
-        <p class="muted">start.gg lists no tournaments where you are owner or admin.</p>
+  <section class="section-card">
+    <h2>
+      <span class="step">2</span> Tournament
+      @if (overview(); as ov) {
+        <span class="badge ok">✓ {{ ov.name }}</span>
       }
-    </div>
-  } @else if (mineError()) {
-    <p class="error">{{ mineError() }}</p>
-  } @else {
-    <p class="muted">Loading your tournaments…</p>
-  }
+    </h2>
+    <p class="lead">Tournaments where you are owner or admin on start.gg. Pick the one you run today.</p>
+    @if (mine(); as list) {
+      <div class="tournaments">
+        @for (t of list; track t.id) {
+          <button
+            type="button"
+            class="tournament"
+            [class.active]="t.slug === overview()?.slug"
+            [class.past]="isPast(t)"
+            [disabled]="busy()"
+            (click)="pick(t.slug)"
+          >
+            @if (t.imageUrl) {
+              <img [src]="t.imageUrl" alt="" width="48" height="48" loading="lazy" />
+            } @else {
+              <span class="img-placeholder"></span>
+            }
+            <span class="text">
+              <strong>{{ t.name }}</strong>
+              <span class="muted">
+                {{ t.startAt * 1000 | date: 'mediumDate' }}
+                @if (t.city) { · {{ t.city }} }
+                @if (!t.recent) { · {{ t.numAttendees }} attendees }
+              </span>
+            </span>
+            <span class="role" [title]="t.recent ? 'Set up on this BetterStartGG before (start.gg does not list unpublished tournaments)' : ''">
+              {{ t.recent ? 'Recent' : t.isOwner ? 'Owner' : 'Admin' }}
+            </span>
+          </button>
+        } @empty {
+          <p class="muted">start.gg lists no tournaments where you are owner or admin.</p>
+        }
+      </div>
+    } @else if (mineError()) {
+      <p class="error">{{ mineError() }}</p>
+    } @else {
+      <p class="muted">Loading your tournaments…</p>
+    }
 
-  <details class="manual">
-    <summary>Not listed? Paste a tournament link</summary>
-    <p class="muted">start.gg does not list unpublished tournaments. Once set up here, they appear above as "Recent".</p>
-    <form (ngSubmit)="pick(link)">
-      <input name="t" [(ngModel)]="link" placeholder="https://www.start.gg/tournament/…" required />
-      <button type="submit" [disabled]="busy()">Load</button>
-    </form>
-  </details>
+    <details class="manual">
+      <summary>Not listed? Paste a tournament link</summary>
+      <p class="muted">start.gg does not list unpublished tournaments. Once set up here, they appear above as "Recent".</p>
+      <form (ngSubmit)="pick(link)">
+        <input name="t" [(ngModel)]="link" placeholder="https://www.start.gg/tournament/…" required />
+        <button type="submit" [disabled]="busy()">Load</button>
+      </form>
+    </details>
+    @if (!overview()) {
+      <ng-container *ngTemplateOutlet="messages" />
+    }
+  </section>
 
   @if (overview(); as ov) {
-    <section class="events">
-      <h2>{{ ov.name }}</h2>
-      <p class="muted">Select the events to run with BetterStartGG:</p>
+    <section class="section-card events">
+      <h2>
+        <span class="step">3</span> Events
+        <span class="badge" [class.ok]="selected().size" [class.todo]="!selected().size">
+          {{ selected().size ? '✓ ' + selected().size + ' selected' : 'none selected' }}
+        </span>
+      </h2>
+      <p class="lead">Events of {{ ov.name }} to run with BetterStartGG.</p>
       @for (e of ov.events ?? []; track e.id) {
         <label class="check">
           <input type="checkbox" [checked]="selected().has(e.id)" (change)="toggle(e.id)" />
-          {{ e.name }}
-          <span class="muted">{{ e.videogame?.displayName }} · {{ e.numEntrants }} entrants</span>
+          <span>{{ e.name }} <span class="muted">· {{ e.videogame?.displayName }} · {{ e.numEntrants }} entrants</span></span>
         </label>
       } @empty {
         <p class="muted">This tournament has no events yet.</p>
       }
-      <p><button (click)="save()" [disabled]="busy() || !selected().size">Save and start syncing</button></p>
+      <p class="save"><button (click)="save()" [disabled]="busy() || !selected().size">Save and start syncing</button></p>
+      <ng-container *ngTemplateOutlet="messages" />
     </section>
   }
 
-  @if (error()) {
-    <p class="error">{{ error() }}</p>
-  }
-  @if (notice()) {
-    <p class="ok">{{ notice() }}</p>
-  }
+  <ng-template #messages>
+    @if (error()) {
+      <p class="error">{{ error() }}</p>
+    }
+    @if (notice()) {
+      <p class="ok">{{ notice() }}</p>
+    }
+  </ng-template>
 
+  <h2 class="group-label">More</h2>
   <app-setup-create [overview]="overview()" (use)="onUse($event)" />
 
   <app-tunnel-settings />

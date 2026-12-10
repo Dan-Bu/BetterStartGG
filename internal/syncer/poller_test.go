@@ -149,11 +149,3 @@ func TestMyTournamentsMergesRecent(t *testing.T) {
 		t.Fatalf("offline: got %+v, %v", ts, err)
 	}
 }
-
-func TestSlugify(t *testing.T) {
-	for in, want := range map[string]string{"Weekly #010": "weekly-010", "Tournament 3": "tournament-3", " FGC  Night! ": "fgc-night"} {
-		if got := Slugify(in); got != want {
-			t.Errorf("Slugify(%q) = %q, want %q", in, got, want)
-		}
-	}
-}

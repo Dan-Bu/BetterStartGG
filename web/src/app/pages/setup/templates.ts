@@ -1,4 +1,4 @@
-import { EventInfo, Overview, PhaseInfo } from '../../core/models';
+import { EventInfo, PhaseInfo } from '../../core/models';
 
 /** A phase to create on start.gg (what upsertPhase can set). */
 export interface PhaseSpec {
@@ -72,32 +72,4 @@ export function diffPhases(want: PhaseSpec[], have: PhaseInfo[] | null): PhaseDi
 
 export function label(bracketType: string | null | undefined): string {
   return (bracketType ?? '').toLowerCase().replace(/_/g, ' ');
-}
-
-export interface EventPlan extends PhaseDiff {
-  template: EventInfo;
-  /** The matching event of the new tournament; null = create it on start.gg. */
-  target: EventInfo | null;
-}
-
-export interface PresetPlan {
-  events: EventPlan[];
-  /** Station numbers to create. */
-  stations: number[];
-}
-
-/** Compares a series' latest tournament with the new one. */
-export function planPreset(template: Overview, target: Overview): PresetPlan {
-  const targets = new Map((target.events ?? []).map((e) => [norm(e.name), e]));
-  const events = (template.events ?? []).map((t) => {
-    const match = targets.get(norm(t.name)) ?? null;
-    const diff = match ? diffPhases(phasesOf(t), match.phases) : { add: phasesOf(t), notes: [] };
-    return { template: t, target: match, ...diff };
-  });
-  const have = new Set((target.stations?.nodes ?? []).map((s) => s.number));
-  const stations = (template.stations?.nodes ?? [])
-    .map((s) => s.number)
-    .filter((n): n is number => n != null && !have.has(n))
-    .sort((a, b) => a - b);
-  return { events, stations };
 }

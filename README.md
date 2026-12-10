@@ -22,7 +22,6 @@ Every action is written back to start.gg, so the official bracket stays correct.
 | `internal/auth` | start.gg OAuth login per device (via the GitHub Pages relay), sessions, TO check |
 | `internal/bracket` | Local bracket progression (winners/losers advance, byes, grand final reset), so play continues offline |
 | `internal/seeding` | Seeding before a phase starts: full reorder or swap, applied to the bracket preview at once |
-| `internal/series` | Numbered tournament series ("Weekly #12"): next name, date and template tournament |
 | `internal/syncer` (players) | Known-player directory from the TO's earlier tournaments (start.gg has no user search) |
 | `internal/live` | Event hub: Server-Sent Events on the LAN, long-polling (`/api/updates`) through the tunnel |
 | `internal/ladder` | Ladder: queue, Elo matchmaking, accept window, report/confirm, season and event points |
@@ -58,5 +57,5 @@ redirect URI `https://dan-bu.github.io/BetterStartGG/callback.html`, then enter 
 setup page (on the laptop) or put `STARTGG_CLIENT_ID` / `STARTGG_CLIENT_SECRET` in `.env`.
 With `STARTGG_TOKEN` set, the laptop itself counts as TO without logging in (development only).
 The TO dashboard is at `/to`. The QR code on the home page and projector screen opens the ladder (`/ladder`).
-At `/join` players join events that have not started, see their matches and report them: the result waits until the
+At `/join` (My matches) players see their matches and report them, and get a "Register here!" link to the tournament's start.gg sign-up page: the result waits until the
 opponent confirms it (or reports the same) or a TO confirms it on the dashboard or in the bracket; a disagreement goes to the TO.

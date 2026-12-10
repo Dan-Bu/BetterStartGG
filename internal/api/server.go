@@ -99,8 +99,6 @@ func New(d Deps) *Server {
 	s.mux.Handle("POST /api/stations", s.toOnly(s.addStation))
 	s.mux.Handle("DELETE /api/stations/{id}", s.toOnly(s.deleteStation))
 	// New tournament / event helpers (start.gg creates them; we set them up).
-	s.mux.Handle("GET /api/setup/series", s.toOrLocal(s.setupSeries))
-	s.mux.Handle("POST /api/setup/find-tournament", s.toOrLocal(s.setupFindTournament))
 	s.mux.Handle("POST /api/setup/phases", s.toOnly(s.setupPhases))
 	// Start brackets, register players.
 	s.mux.Handle("POST /api/groups/{id}/start", s.toOnly(s.startGroup))
@@ -121,6 +119,8 @@ func New(d Deps) *Server {
 	s.mux.Handle("POST /api/ladder/matches/{id}/report", s.loggedIn(s.ladderReport))
 	s.mux.Handle("POST /api/ladder/matches/{id}/confirm", s.loggedIn(s.ladderConfirm))
 	s.mux.Handle("POST /api/ladder/matches/{id}/resolve", s.toOnly(s.ladderResolve))
+	s.mux.Handle("POST /api/ladder/matches/{id}/undo", s.toOnly(s.ladderUndo))
+	s.mux.Handle("POST /api/ladders/{id}/reset", s.toOnly(s.ladderReset))
 	s.mux.Handle("POST /api/ladders", s.toOnly(s.ladderCreate))
 	s.mux.Handle("PUT /api/ladders/{id}", s.toOnly(s.ladderUpdate))
 	s.mux.Handle("DELETE /api/ladders/{id}", s.toOnly(s.ladderArchive))

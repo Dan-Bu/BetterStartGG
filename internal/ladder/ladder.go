@@ -48,6 +48,7 @@ const (
 	StateDisputed  = "disputed"  // the other player disagreed: TO decides
 	StateDone      = "done"      // result counted
 	StateCancelled = "cancelled" // not played (no accept, declined, TO)
+	StateVoided    = "voided"    // counted once, undone by a TO (or a ladder reset)
 )
 
 // Timing and rating constants.
@@ -250,17 +251,26 @@ func New(ctx context.Context, st *store.Store, pub Publisher, opts Options) (*Se
 		}
 		s.matches[m.ID] = &m
 	}
-	finished, err := st.LadderMatches(ctx, []string{StateDone, StateCancelled}, 30)
-	if err != nil {
+	if err := s.reloadRecentLocked(ctx); err != nil {
 		return nil, err
 	}
+	return s, nil
+}
+
+// reloadRecentLocked reads the last finished matches from the store.
+func (s *Service) reloadRecentLocked(ctx context.Context) error {
+	finished, err := s.store.LadderMatches(ctx, []string{StateDone, StateCancelled, StateVoided}, 30)
+	if err != nil {
+		return err
+	}
+	s.recent = s.recent[:0]
 	for _, raw := range finished {
 		var m Match
 		if json.Unmarshal(raw, &m) == nil {
 			s.recent = append(s.recent, &m)
 		}
 	}
-	return s, nil
+	return nil
 }
 
 func (s *Service) loadSeason(ctx context.Context, l *Ladder) error {
@@ -813,6 +823,169 @@ func (s *Service) finishLocked(ctx context.Context, m *Match, note string) {
 	s.lastOpp[m.Players[0].UserID] = m.Players[1].UserID
 	s.lastOpp[m.Players[1].UserID] = m.Players[0].UserID
 	s.closeLocked(ctx, m)
+}
+
+// UndoMatch takes a counted result back (TO): the match no longer counts and
+// the ratings of its ladder event are recalculated from all other matches in
+// the order they were played, so every later match is adjusted too.
+func (s *Service) UndoMatch(ctx context.Context, matchID int64, by string) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	raw, err := s.store.LadderMatch(ctx, matchID)
+	if errors.Is(err, store.ErrNotFound) {
+		return ErrNotFound
+	}
+	if err != nil {
+		return err
+	}
+	var m Match
+	if err := json.Unmarshal(raw, &m); err != nil {
+		return err
+	}
+	if m.State != StateDone {
+		return invalid("only counted results can be undone")
+	}
+	m.State, m.Note = StateVoided, "undone by "+by
+	s.saveMatch(ctx, &m)
+	if err := s.replayLocked(ctx, m.LadderID, m.Season, m.Scope, true); err != nil {
+		return err
+	}
+	if err := s.reloadRecentLocked(ctx); err != nil {
+		return err
+	}
+	s.publishLocked()
+	return nil
+}
+
+// ResetLadder starts the ladder's current event (or season) over (TO):
+// running matches are cancelled, counted ones no longer count, everyone is
+// back at the start rating. Players in the queue stay there.
+func (s *Service) ResetLadder(ctx context.Context, id int64, by string) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	l, ok := s.ladders[id]
+	if !ok {
+		return ErrNotFound
+	}
+	scope := s.scopeOf(l)
+	note := "ladder reset by " + by
+	for _, m := range s.sortedMatches() {
+		if m.LadderID == id && m.Season == l.Season && m.Scope == scope {
+			m.State, m.FinishedAt, m.Note, m.AcceptBy = StateCancelled, s.nowMS(), note, 0
+			s.closeLocked(ctx, m)
+		}
+	}
+	done, err := s.store.LadderMatchesOf(ctx, id, StateDone)
+	if err != nil {
+		return err
+	}
+	for _, raw := range done {
+		var m Match
+		if json.Unmarshal(raw, &m) != nil || m.Season != l.Season || m.Scope != scope {
+			continue
+		}
+		m.State, m.Note = StateVoided, note
+		s.saveMatch(ctx, &m)
+	}
+	if err := s.replayLocked(ctx, id, l.Season, scope, false); err != nil {
+		return err
+	}
+	for _, e := range s.queue {
+		if e.LadderID == id {
+			r := s.ratingLocked(id, l.Season, scope, Player{UserID: e.UserID, Tag: e.Tag})
+			if err := s.store.SaveRating(ctx, *r); err != nil {
+				return err
+			}
+		}
+	}
+	for u := range s.lastOpp {
+		delete(s.lastOpp, u) // no rematch wait after a fresh start
+	}
+	if err := s.reloadRecentLocked(ctx); err != nil {
+		return err
+	}
+	s.publishLocked()
+	return nil
+}
+
+// replayLocked recalculates one ladder event's (or season's) ratings from
+// its counted matches, in the order they finished, and stores each match's
+// new rating change. keepPlayers keeps everyone who joined, at the start
+// rating if they have no counted match left.
+func (s *Service) replayLocked(ctx context.Context, ladderID int64, season int, scope string, keepPlayers bool) error {
+	raws, err := s.store.LadderMatchesOf(ctx, ladderID, StateDone)
+	if err != nil {
+		return err
+	}
+	var ms []*Match
+	for _, raw := range raws {
+		var m Match
+		if json.Unmarshal(raw, &m) == nil && m.Season == season && m.Scope == scope {
+			ms = append(ms, &m)
+		}
+	}
+	sort.SliceStable(ms, func(i, j int) bool { return ms[i].FinishedAt < ms[j].FinishedAt })
+
+	byUser := map[string]*store.RatingRow{}
+	var order []*store.RatingRow
+	get := func(userID, tag string) *store.RatingRow {
+		r, ok := byUser[userID]
+		if !ok {
+			r = &store.RatingRow{LadderID: ladderID, Season: season, Scope: scope, UserID: userID, Tag: tag, Rating: StartRating}
+			byUser[userID] = r
+			order = append(order, r)
+		}
+		if tag != "" {
+			r.Tag = tag
+		}
+		return r
+	}
+	if keepPlayers {
+		old, err := s.store.Ratings(ctx, ladderID, season)
+		if err != nil {
+			return err
+		}
+		for _, r := range old {
+			if r.Scope == scope {
+				get(r.UserID, r.Tag).LastAt = r.LastAt
+			}
+		}
+	}
+	for _, m := range ms {
+		ra, rb := get(m.Players[0].UserID, m.Players[0].Tag), get(m.Players[1].UserID, m.Players[1].Tag)
+		w := m.Winner
+		delta := EloDelta(pick(w == 0, ra.Rating, rb.Rating), pick(w == 0, rb.Rating, ra.Rating))
+		for i, r := range []*store.RatingRow{ra, rb} {
+			if i == w {
+				r.Rating += delta
+				r.Wins++
+			} else {
+				r.Rating -= delta
+				r.Losses++
+			}
+			r.LastAt = m.FinishedAt / 1000
+		}
+		if m.Delta != delta {
+			m.Delta = delta
+			s.saveMatch(ctx, m)
+		}
+	}
+	rows := make([]store.RatingRow, len(order))
+	for i, r := range order {
+		rows[i] = *r
+	}
+	if err := s.store.ReplaceRatings(ctx, ladderID, season, scope, rows); err != nil {
+		return err
+	}
+	for k := range s.ratings {
+		if k.ladder == ladderID && k.season == season && k.scope == scope {
+			delete(s.ratings, k)
+		}
+	}
+	for _, r := range order {
+		s.ratings[ratingKey{ladderID, season, scope, r.UserID}] = r
+	}
+	return nil
 }
 
 func pick(c bool, a, b float64) float64 {

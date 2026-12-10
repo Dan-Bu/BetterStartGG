@@ -69,3 +69,61 @@ button,
 .button + .button {
   margin-left: 0.5rem;
 }
+
+// A titled block of a settings page: its own card, so sections read apart.
+.section-card {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  padding: 1.1rem 1.4rem 1.3rem;
+  margin: 0 0 1.25rem;
+  > h2 {
+    display: flex;
+    align-items: center;
+    gap: 0.6rem;
+    margin: 0 0 0.25rem;
+    font-size: 1.15rem;
+  }
+  > .lead {
+    color: var(--muted);
+    margin: 0 0 1rem;
+  }
+  .step {
+    display: inline-grid;
+    place-items: center;
+    width: 1.6rem;
+    height: 1.6rem;
+    border-radius: 50%;
+    background: var(--accent);
+    color: #fff;
+    font-size: 0.9rem;
+    flex: none;
+  }
+  .badge {
+    margin-left: auto;
+    font-size: 0.8rem;
+    font-weight: 600;
+    &.ok {
+      color: var(--ok);
+    }
+    &.todo {
+      color: var(--warn);
+    }
+  }
+}
+
+// Heading over a group of section cards.
+.group-label {
+  margin: 2rem 0 0.75rem;
+  font-size: 0.8rem;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: var(--muted);
+}
+
+@media (max-width: 30rem) {
+  .section-card {
+    padding: 0.9rem 0.9rem 1rem;
+  }
+}

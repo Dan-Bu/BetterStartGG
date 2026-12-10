@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { EventInfo, Overview, PhaseInfo } from '../../core/models';
-import { builtIn, diffPhases, phasesOf, planPreset } from './templates';
+import { EventInfo, PhaseInfo } from '../../core/models';
+import { builtIn, diffPhases, phasesOf } from './templates';
 
 const phase = (name: string, bracketType: string, groupCount = 1, phaseOrder = 1): PhaseInfo => ({
   id: name,
@@ -23,17 +23,6 @@ const event = (name: string, phases: PhaseInfo[]): EventInfo => ({
   phases,
 });
 
-const tournament = (events: EventInfo[], stations: number[]): Overview => ({
-  id: 't',
-  slug: 'tournament/t',
-  name: 't',
-  state: 1,
-  startAt: null,
-  endAt: null,
-  timezone: null,
-  events,
-  stations: { nodes: stations.map((n) => ({ id: `s${n}`, number: n })) },
-});
 
 describe('templates', () => {
   it('orders phases by phaseOrder', () => {
@@ -47,16 +36,4 @@ describe('templates', () => {
     expect(d.notes.length).toBe(3); // type, pool count, extra "Bracket"
   });
 
-  it('plans a preset from the previous tournament', () => {
-    const tpl = tournament(
-      [event('SF6', [phase('Bracket', 'DOUBLE_ELIMINATION')]), event('Tekken 8', [phase('Bracket', 'DOUBLE_ELIMINATION')])],
-      [1, 2, 3],
-    );
-    const tgt = tournament([event('sf6', [])], [1]);
-    const plan = planPreset(tpl, tgt);
-    expect(plan.stations).toEqual([2, 3]);
-    expect(plan.events[0].target?.name).toBe('sf6');
-    expect(plan.events[0].add.length).toBe(1);
-    expect(plan.events[1].target).toBeNull();
-  });
 });

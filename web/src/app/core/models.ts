@@ -125,7 +125,7 @@ export interface TunnelStatus {
 }
 
 export type LadderMode = 'season' | 'season_events' | 'event';
-export type LadderMatchState = 'accept' | 'playing' | 'reported' | 'disputed' | 'done' | 'cancelled';
+export type LadderMatchState = 'accept' | 'playing' | 'reported' | 'disputed' | 'done' | 'cancelled' | 'voided';
 
 export interface LadderPlayer {
   userId: string;

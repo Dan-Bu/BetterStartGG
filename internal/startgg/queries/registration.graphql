@@ -54,3 +54,13 @@ query TournamentPlayers($slug: String, $page: Int!, $perPage: Int!) {
     }
   }
 }
+
+# Whether players may sign up right now (checked before the TO's login signs
+# up someone who came in over the internet).
+query RegistrationOpen($slug: String!) {
+  tournament(slug: $slug) {
+    isRegistrationOpen
+    registrationClosesAt
+    eventRegistrationClosesAt
+  }
+}

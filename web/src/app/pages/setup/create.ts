@@ -2,29 +2,7 @@ import { Component, DestroyRef, inject, input, output, signal } from '@angular/c
 import { DatePipe } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { EventInfo, Overview } from '../../core/models';
-import { BuiltIn, PhaseSpec, PresetPlan, builtIn, diffPhases, label, norm, phasesOf, planPreset } from './templates';
-
-/** Next tournament of a series (GET /api/setup/series). */
-export interface SeriesNext {
-  series: string;
-  name: string;
-  startAt: number;
-  templateSlug: string;
-  templateName: string;
-  count: number;
-}
-
-/** Progress of the "next in series" flow. */
-interface SeriesState {
-  next: SeriesNext;
-  step: 'waiting' | 'found' | 'done';
-  copied: boolean;
-  template?: Overview;
-  target?: Overview;
-  plan?: PresetPlan;
-  checked?: number;
-  error?: string;
-}
+import { BuiltIn, PhaseSpec, builtIn, diffPhases, label, norm, phasesOf } from './templates';
 
 /** What the setup page should select once an event or tournament is ready. */
 export interface UseSelection {
@@ -32,7 +10,6 @@ export interface UseSelection {
   eventIds: string[];
 }
 
-const CREATE_URL = 'https://www.start.gg/create';
 /** start.gg's create-event wizard in tournament admin (slug is `tournament/<name>`). */
 const adminEventsUrl = (slug: string) => `https://www.start.gg/admin/${slug}/event-create`;
 const POLL_MS = 10_000;
@@ -63,20 +40,19 @@ async function copy(text: string): Promise<boolean> {
 }
 
 /**
- * Helpers around what start.gg's API cannot do: creating events and
- * tournaments happens on start.gg, BetterStartGG detects the result and sets
- * up phases and stations from a template.
+ * Adding an event: start.gg's API cannot create one, so it is created on
+ * start.gg; BetterStartGG detects it and adds the phases from a template.
  */
 @Component({
   selector: 'app-setup-create',
   imports: [FormsModule, DatePipe],
   template: `
     @if (overview(); as ov) {
-      <section class="create">
+      <section class="section-card">
         <h2>Add an event to {{ ov.name }}</h2>
         @switch (ev().step) {
           @case ('form') {
-            <p class="muted">
+            <p class="lead">
               start.gg's API cannot create events. You create it on start.gg (name and game), then BetterStartGG adds the
               brackets from a template.
             </p>
@@ -129,100 +105,8 @@ async function copy(text: string): Promise<boolean> {
       </section>
     }
 
-    <section class="create">
-      <h2>Next tournament in a series</h2>
-      @if (series(); as list) {
-        @if (active(); as a) {
-          <div class="card">
-            <strong>{{ a.next.name }}</strong>
-            @if (a.next.startAt) {
-              <span class="muted">Suggested date: {{ a.next.startAt * 1000 | date: 'EEE d MMM y, HH:mm' }}</span>
-            }
-            @switch (a.step) {
-              @case ('waiting') {
-                <p>
-                  {{ a.copied ? 'Name copied.' : 'Name:' }} <code>{{ a.next.name }}</code>. Create the tournament on start.gg
-                  (<a [href]="createUrl" target="_blank" rel="noopener">open start.gg again</a>). If start.gg offers to copy
-                  "{{ a.next.templateName }}", use it: BetterStartGG fills in whatever is still missing.
-                </p>
-                <p class="muted">
-                  Looking for it every 10 s.{{ a.checked ? ' Last check ' + (a.checked | date: 'HH:mm:ss') + '.' : '' }}
-                </p>
-                <form class="row" (ngSubmit)="foundTournament(link)">
-                  <input name="link" [(ngModel)]="link" placeholder="Or paste its start.gg link" />
-                  <button type="submit" class="alt" [disabled]="!link.trim() || busy()">Use link</button>
-                </form>
-              }
-              @case ('found') {
-                @if (a.plan; as plan) {
-                  <p>Found <strong>{{ a.target?.name }}</strong>. Compared with {{ a.next.templateName }}:</p>
-                  <ul class="plan">
-                    @for (e of plan.events; track e.template.id) {
-                      @if (!e.target) {
-                        <li>☐ Add event <strong>{{ e.template.name }}</strong> on start.gg ({{ e.template.videogame?.displayName }}), then use "Add an event" here.</li>
-                      } @else if (e.add.length) {
-                        <li>＋ {{ e.target.name }}: add {{ describe(e.add) }}</li>
-                      } @else {
-                        <li class="muted">✓ {{ e.target.name }}</li>
-                      }
-                      @for (n of e.notes; track n) {
-                        <li class="muted small">⚠ {{ e.target?.name }}: {{ n }}</li>
-                      }
-                    }
-                    @if (plan.stations.length) {
-                      <li>＋ Stations {{ plan.stations.join(', ') }}</li>
-                    }
-                  </ul>
-                  <p class="muted small">
-                    Applying switches BetterStartGG to {{ a.target?.name }}. Entry fees, registration and game settings stay on start.gg.
-                  </p>
-                  <p>
-                    <button type="button" [disabled]="busy()" (click)="applyPreset()">Switch and apply</button>
-                    <button type="button" class="ghost" (click)="closeSeries()">Cancel</button>
-                  </p>
-                }
-              }
-              @case ('done') {
-                <p class="ok">{{ a.target?.name }} is set up.</p>
-                @if (a.plan; as plan) {
-                  @for (e of plan.events; track e.template.id) {
-                    @if (!e.target) {
-                      <p>☐ Still to do: add <strong>{{ e.template.name }}</strong> on start.gg, then "Add an event" above.</p>
-                    }
-                  }
-                }
-                <p><button type="button" class="ghost" (click)="closeSeries()">Close</button></p>
-              }
-            }
-            @if (a.error) {
-              <p class="error">{{ a.error }}</p>
-            }
-          </div>
-        } @else {
-          @for (n of list; track n.templateSlug) {
-            <div class="card">
-              <strong>{{ n.name }}</strong>
-              <span class="muted">
-                @if (n.startAt) { {{ n.startAt * 1000 | date: 'EEE d MMM' }} · }
-                after {{ n.templateName }} · {{ n.count }} so far
-              </span>
-              <button type="button" (click)="startSeries(n)">Create on start.gg</button>
-            </div>
-          } @empty {
-            <p class="muted">No numbered series among your tournaments ("Weekly 4", "Tournament #12" …).</p>
-          }
-        }
-      } @else if (seriesError()) {
-        <p class="error">{{ seriesError() }}</p>
-      } @else {
-        <p class="muted">Looking for series…</p>
-      }
-    </section>
   `,
   styles: `
-    .create {
-      margin-top: 2rem;
-    }
     .row {
       display: flex;
       flex-wrap: wrap;
@@ -242,26 +126,6 @@ async function copy(text: string): Promise<boolean> {
         color: var(--text);
         border: 1px solid var(--border);
         border-radius: 6px;
-      }
-    }
-    .card {
-      display: grid;
-      gap: 0.35rem;
-      justify-items: start;
-      padding: 0.75rem;
-      margin-bottom: 0.5rem;
-      background: var(--surface);
-      border: 1px solid var(--border);
-      border-radius: 8px;
-      p {
-        margin: 0.2rem 0;
-      }
-    }
-    .plan {
-      margin: 0.2rem 0;
-      padding-left: 1.2rem;
-      li {
-        margin: 0.15rem 0;
       }
     }
     .small {
@@ -286,7 +150,6 @@ export class SetupCreate {
   /** Select these events (and tournament) on the setup page. */
   readonly use = output<UseSelection>();
 
-  protected readonly createUrl = CREATE_URL;
   protected readonly busy = signal(false);
 
   // --- Add an event ---
@@ -305,23 +168,10 @@ export class SetupCreate {
     error?: string;
   }>({ step: 'form', add: [], notes: [] });
 
-  // --- Next in series ---
-  protected readonly series = signal<SeriesNext[] | null>(null);
-  protected readonly seriesError = signal('');
-  protected link = '';
-  protected readonly active = signal<SeriesState | null>(null);
-
-  private readonly timers: Record<'event' | 'series', ReturnType<typeof setInterval> | undefined> = {
-    event: undefined,
-    series: undefined,
-  };
+  private timer: ReturnType<typeof setInterval> | undefined;
 
   constructor() {
-    void this.loadSeries();
-    inject(DestroyRef).onDestroy(() => {
-      this.stopPolling('event');
-      this.stopPolling('series');
-    });
+    inject(DestroyRef).onDestroy(() => this.stopPolling());
   }
 
   protected readonly label = label;
@@ -356,7 +206,7 @@ export class SetupCreate {
       add: [],
       notes: [],
     });
-    this.poll('event', () => this.checkEvent(ov.slug ?? ''));
+    this.poll(() => this.checkEvent(ov.slug ?? ''));
   }
 
   private async checkEvent(slug: string) {
@@ -373,7 +223,7 @@ export class SetupCreate {
         this.ev.update((s) => ({ ...s, checked: Date.now(), error: undefined }));
         return;
       }
-      this.stopPolling('event');
+      this.stopPolling();
       const diff = diffPhases(st.want ?? [], e.phases);
       this.ev.set({ ...st, step: 'found', event: e, ...diff, checked: Date.now(), error: undefined });
     } catch (err) {
@@ -397,103 +247,20 @@ export class SetupCreate {
   }
 
   protected resetEvent() {
-    this.stopPolling('event');
+    this.stopPolling();
     this.ev.set({ step: 'form', add: [], notes: [] });
-  }
-
-  // ---------------------------------------------------------------- series
-
-  private async loadSeries() {
-    try {
-      this.series.set(await call<SeriesNext[]>('/api/setup/series'));
-    } catch (err) {
-      this.seriesError.set((err as Error).message);
-    }
-  }
-
-  protected startSeries(n: SeriesNext) {
-    window.open(CREATE_URL, '_blank', 'noopener');
-    this.active.set({ next: n, step: 'waiting', copied: false });
-    void copy(n.name).then((ok) => this.patch({ copied: ok }));
-    void call<Overview>('/api/setup/lookup', { tournament: n.templateSlug })
-      .then((t) => this.patch({ template: t }))
-      .catch((err) => this.patch({ error: `Cannot read ${n.templateName}: ${(err as Error).message}` }));
-    this.link = '';
-    this.poll('series', () => this.checkTournament());
-  }
-
-  protected closeSeries() {
-    this.stopPolling('series');
-    this.active.set(null);
-  }
-
-  private patch(p: Partial<SeriesState>) {
-    this.active.update((a) => (a ? { ...a, ...p } : a));
-  }
-
-  private async checkTournament() {
-    const a = this.active();
-    if (!a || a.step !== 'waiting') return;
-    try {
-      const { slug } = await call<{ slug: string }>('/api/setup/find-tournament', { name: a.next.name });
-      if (slug) await this.foundTournament(slug);
-      else this.patch({ checked: Date.now() });
-    } catch (err) {
-      this.patch({ checked: Date.now(), error: (err as Error).message });
-    }
-  }
-
-  protected async foundTournament(slugOrLink: string) {
-    const a = this.active();
-    if (!a || a.step !== 'waiting') return;
-    this.busy.set(true);
-    try {
-      const target = await call<Overview>('/api/setup/lookup', { tournament: slugOrLink.trim() });
-      const template = a.template ?? (await call<Overview>('/api/setup/lookup', { tournament: a.next.templateSlug }));
-      if (target.slug === template.slug) throw new Error(`That is ${template.name}, the previous one.`);
-      this.stopPolling('series');
-      this.patch({ step: 'found', template, target, plan: planPreset(template, target), error: undefined });
-    } catch (err) {
-      this.patch({ error: (err as Error).message });
-    } finally {
-      this.busy.set(false);
-    }
-  }
-
-  /** Switches to the new tournament, then adds the missing phases and stations. */
-  protected async applyPreset() {
-    const a = this.active();
-    if (!a?.target?.slug || !a.plan) return;
-    this.busy.set(true);
-    try {
-      // Stations belong to the configured tournament, so switch first.
-      await call('/api/setup', { tournamentSlug: a.target.slug, eventIds: [] });
-      for (const e of a.plan.events) {
-        if (e.target && e.add.length) await call('/api/setup/phases', { eventId: e.target.id, phases: e.add });
-      }
-      for (const n of a.plan.stations) await call('/api/stations', { number: n });
-      this.patch({ step: 'done', error: undefined });
-      this.use.emit({
-        slug: a.target.slug,
-        eventIds: a.plan.events.flatMap((e) => (e.target ? [e.target.id] : [])),
-      });
-    } catch (err) {
-      this.patch({ error: (err as Error).message });
-    } finally {
-      this.busy.set(false);
-    }
   }
 
   // ---------------------------------------------------------------- polling
 
-  private poll(which: 'event' | 'series', fn: () => Promise<void>) {
-    this.stopPolling(which);
+  private poll(fn: () => Promise<void>) {
+    this.stopPolling();
     void fn();
-    this.timers[which] = setInterval(() => void fn(), POLL_MS);
+    this.timer = setInterval(() => void fn(), POLL_MS);
   }
 
-  private stopPolling(which: 'event' | 'series') {
-    clearInterval(this.timers[which]);
-    this.timers[which] = undefined;
+  private stopPolling() {
+    clearInterval(this.timer);
+    this.timer = undefined;
   }
 }

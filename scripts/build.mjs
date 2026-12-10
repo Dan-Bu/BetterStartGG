@@ -92,13 +92,13 @@ FIRST TIME ONLY: connect to start.gg
 1. On start.gg, open your profile -> Developer settings -> OAuth apps and
    create an app. Redirect URI:
      https://dan-bu.github.io/BetterStartGG/callback.html
-2. In BetterStartGG open "Tournament setup", expand "start.gg OAuth app"
+2. In BetterStartGG open "Event setup", expand "start.gg OAuth app"
    and paste the client ID and secret. They stay in the data folder.
 
 
 BEFORE THE EVENT
 ----------------
-1. Tournament setup -> "Log in with start.gg as TO".
+1. Event setup -> "Log in with start.gg as TO".
 2. Pick your tournament and the events to run, then "Save and start syncing".
 3. Seeding (before brackets start): open an event -> "Seeding list", or drag
    players onto each other in the bracket.
@@ -109,11 +109,8 @@ BEFORE THE EVENT
 6. Seeding done: "Start bracket" (event page or seeding list). The first
    matches are called onto free stations.
 
-New event: Tournament setup -> "Add an event". Create it on start.gg (the
+New event: Event setup -> "Add an event". Create it on start.gg (the
 name is copied for you); BetterStartGG finds it and adds the brackets.
-Next weekly: Tournament setup -> "Next tournament in a series" suggests
-the next name ("Weekly #13") and date. Create it on start.gg, then
-BetterStartGG copies events' brackets and stations from the last one.
 
 
 DURING THE EVENT
@@ -147,7 +144,7 @@ their own column.
 
 PLAYERS FROM ANYWHERE (optional)
 --------------------------------
-Tournament setup -> "Players from anywhere" -> On. BetterStartGG starts a
+Event setup -> "Players from anywhere" -> On. BetterStartGG starts a
 free Cloudflare tunnel (no account; the first time it downloads
 Cloudflare's cloudflared, about 40 MB, into the data folder) and shows
 an https address and QR code on the home page and projector. Players

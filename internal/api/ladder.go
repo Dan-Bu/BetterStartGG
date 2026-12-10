@@ -184,6 +184,36 @@ func (s *Server) ladderResolve(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, s.Ladder.State())
 }
 
+// ladderUndo takes a counted result back; later matches are recalculated.
+func (s *Server) ladderUndo(w http.ResponseWriter, r *http.Request) {
+	id, ok := pathID(w, r)
+	if !ok {
+		return
+	}
+	by := identityOf(r).Name
+	if err := s.Ladder.UndoMatch(r.Context(), id, by); err != nil {
+		ladderError(w, err)
+		return
+	}
+	_ = s.Store.Audit(r.Context(), by, r.RemoteAddr, "ladder-undo", map[string]any{"match": id})
+	writeJSON(w, http.StatusOK, s.Ladder.State())
+}
+
+// ladderReset starts a ladder's current event (or season) over.
+func (s *Server) ladderReset(w http.ResponseWriter, r *http.Request) {
+	id, ok := pathID(w, r)
+	if !ok {
+		return
+	}
+	by := identityOf(r).Name
+	if err := s.Ladder.ResetLadder(r.Context(), id, by); err != nil {
+		ladderError(w, err)
+		return
+	}
+	_ = s.Store.Audit(r.Context(), by, r.RemoteAddr, "ladder-reset", map[string]any{"ladder": id})
+	writeJSON(w, http.StatusOK, s.Ladder.State())
+}
+
 func (s *Server) ladderInput(w http.ResponseWriter, r *http.Request) (ladder.LadderInput, bool) {
 	var in ladder.LadderInput
 	if err := json.NewDecoder(r.Body).Decode(&in); err != nil {

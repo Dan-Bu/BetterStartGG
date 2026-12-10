@@ -1438,6 +1438,39 @@ func (v *RegisterForTournamentResponse) GetRegisterForTournament() *RegisterForT
 	return v.RegisterForTournament
 }
 
+// RegistrationOpenResponse is returned by RegistrationOpen on success.
+type RegistrationOpenResponse struct {
+	// Returns a tournament given its id or slug
+	Tournament *RegistrationOpenTournament `json:"tournament"`
+}
+
+// GetTournament returns RegistrationOpenResponse.Tournament, and is useful for accessing the field via an interface.
+func (v *RegistrationOpenResponse) GetTournament() *RegistrationOpenTournament { return v.Tournament }
+
+// RegistrationOpenTournament includes the requested fields of the GraphQL type Tournament.
+// The GraphQL type's documentation follows.
+//
+// A tournament
+type RegistrationOpenTournament struct {
+	// Is tournament registration open
+	IsRegistrationOpen *bool `json:"isRegistrationOpen"`
+	// When does registration for the tournament end
+	RegistrationClosesAt *int64 `json:"registrationClosesAt"`
+	// When does event registration close
+	EventRegistrationClosesAt *int64 `json:"eventRegistrationClosesAt"`
+}
+
+// GetIsRegistrationOpen returns RegistrationOpenTournament.IsRegistrationOpen, and is useful for accessing the field via an interface.
+func (v *RegistrationOpenTournament) GetIsRegistrationOpen() *bool { return v.IsRegistrationOpen }
+
+// GetRegistrationClosesAt returns RegistrationOpenTournament.RegistrationClosesAt, and is useful for accessing the field via an interface.
+func (v *RegistrationOpenTournament) GetRegistrationClosesAt() *int64 { return v.RegistrationClosesAt }
+
+// GetEventRegistrationClosesAt returns RegistrationOpenTournament.EventRegistrationClosesAt, and is useful for accessing the field via an interface.
+func (v *RegistrationOpenTournament) GetEventRegistrationClosesAt() *int64 {
+	return v.EventRegistrationClosesAt
+}
+
 // ReportBracketSetReportBracketSet includes the requested fields of the GraphQL type Set.
 // The GraphQL type's documentation follows.
 //
@@ -3071,6 +3104,14 @@ func (v *__RegisterForTournamentInput) GetEventIds() []*ID { return v.EventIds }
 // GetToken returns __RegisterForTournamentInput.Token, and is useful for accessing the field via an interface.
 func (v *__RegisterForTournamentInput) GetToken() *string { return v.Token }
 
+// __RegistrationOpenInput is used internally by genqlient
+type __RegistrationOpenInput struct {
+	Slug string `json:"slug"`
+}
+
+// GetSlug returns __RegistrationOpenInput.Slug, and is useful for accessing the field via an interface.
+func (v *__RegistrationOpenInput) GetSlug() string { return v.Slug }
+
 // __ReportBracketSetInput is used internally by genqlient
 type __ReportBracketSetInput struct {
 	SetId    ID                         `json:"setId"`
@@ -3934,6 +3975,44 @@ func RegisterForTournament(
 	}
 
 	data_ = &RegisterForTournamentResponse{}
+	resp_ := &graphql.Response{Data: data_}
+
+	err_ = client_.MakeRequest(
+		ctx_,
+		req_,
+		resp_,
+	)
+
+	return data_, err_
+}
+
+// The query executed by RegistrationOpen.
+const RegistrationOpen_Operation = `
+query RegistrationOpen ($slug: String!) {
+	tournament(slug: $slug) {
+		isRegistrationOpen
+		registrationClosesAt
+		eventRegistrationClosesAt
+	}
+}
+`
+
+// Whether players may sign up right now (checked before the TO's login signs
+// up someone who came in over the internet).
+func RegistrationOpen(
+	ctx_ context.Context,
+	client_ graphql.Client,
+	slug string,
+) (data_ *RegistrationOpenResponse, err_ error) {
+	req_ := &graphql.Request{
+		OpName: "RegistrationOpen",
+		Query:  RegistrationOpen_Operation,
+		Variables: &__RegistrationOpenInput{
+			Slug: slug,
+		},
+	}
+
+	data_ = &RegistrationOpenResponse{}
 	resp_ := &graphql.Response{Data: data_}
 
 	err_ = client_.MakeRequest(

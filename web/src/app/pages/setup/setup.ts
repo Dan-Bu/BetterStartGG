@@ -1,5 +1,5 @@
 import { Component, effect, inject, signal, untracked } from '@angular/core';
-import { DatePipe } from '@angular/common';
+import { DatePipe, NgTemplateOutlet } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { Router } from '@angular/router';
 import { LiveService } from '../../core/live.service';
@@ -11,7 +11,7 @@ import { TunnelSettings } from './tunnel';
 
 @Component({
   selector: 'app-setup',
-  imports: [FormsModule, DatePipe, SetupCreate, TunnelSettings],
+  imports: [FormsModule, DatePipe, NgTemplateOutlet, SetupCreate, TunnelSettings],
   templateUrl: './setup.html',
   styleUrl: './setup.scss',
 })

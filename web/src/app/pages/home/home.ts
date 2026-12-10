@@ -21,7 +21,7 @@ import { SessionService } from '../../core/session.service';
         @if (live.events().length) {
           <a class="tile main" routerLink="/join">
             <strong>My matches</strong>
-            <span>Join an event, see your next match, report results</span>
+            <span>Your next match, reporting results, registering</span>
           </a>
         }
         @if (openLadders().length) {
@@ -72,7 +72,7 @@ import { SessionService } from '../../core/session.service';
             <span>Call, start and report sets; sync with start.gg</span>
           </a>
           <a class="tile" routerLink="/setup">
-            <strong>Tournament setup</strong>
+            <strong>Event setup</strong>
             <span>Pick the tournament and events, login, internet access</span>
           </a>
           <a class="tile" routerLink="/ladder/manage">

@@ -119,7 +119,7 @@ import { Alert, scoreOptions } from './alert';
           <h2>Your matches</h2>
           @for (m of mine(); track m.id) {
             <div class="line" [class.won]="won(m)" [class.lost]="lost(m)">
-              <span>{{ m.state === 'cancelled' ? 'Not played' : won(m) ? 'Won' : 'Lost' }} vs {{ opp(m).tag }}</span>
+              <span>{{ m.state === 'cancelled' ? 'Not played' : m.state === 'voided' ? 'Undone' : won(m) ? 'Won' : 'Lost' }} vs {{ opp(m).tag }}</span>
               @if (m.state === 'done') {
                 <span class="muted">{{ myScore(m) }} · {{ won(m) ? '+' : '−' }}{{ m.delta }}</span>
               } @else if (m.note) {

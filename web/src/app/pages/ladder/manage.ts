@@ -236,7 +236,7 @@ export class LadderEditor {
           <p class="small">
             {{ l.queue.length }} in queue{{ l.queue.length ? ': ' + tags(l) : '' }} ·
             {{ active(l).length }} playing ·
-            {{ l.standings.length }} ranked{{ l.mode !== 'season' && l.eventName ? ' at ' + l.eventName : '' }}
+            {{ ranked(l) }} ranked{{ l.mode !== 'season' && l.eventName ? ' at ' + l.eventName : '' }}
           </p>
 
           @if (active(l).length) {
@@ -247,7 +247,7 @@ export class LadderEditor {
 
           <div class="actions">
             @if (l.mode === 'season_events') {
-              <button type="button" [disabled]="busy() || !l.standings.length || !l.seasonId" (click)="finishEvent(l)">
+              <button type="button" [disabled]="busy() || !ranked(l) || !l.seasonId" (click)="finishEvent(l)">
                 {{ awardLabel(l) }}
               </button>
               @if (l.eventFinished) {
@@ -262,6 +262,7 @@ export class LadderEditor {
               <button type="button" class="ghost" [disabled]="busy()" (click)="endSeason(l)">End season {{ l.season }}</button>
             }
             <button type="button" class="ghost" [disabled]="busy()" (click)="edit.set(edit() === l.id ? null : l.id)">Settings</button>
+            <button type="button" class="ghost danger" [disabled]="busy()" (click)="reset(l)">Reset ladder</button>
             <button type="button" class="ghost" [disabled]="busy()" (click)="archive(l)">Remove</button>
           </div>
           @if (edit() === l.id) {
@@ -278,9 +279,19 @@ export class LadderEditor {
       @if (recent().length) {
         <h2>Recent results</h2>
         @for (m of recent(); track m.id) {
-          <div class="line">
-            <span>{{ m.players[0].tag }} {{ m.state === 'done' ? m.score[0] + '–' + m.score[1] : 'vs' }} {{ m.players[1].tag }}</span>
-            <span class="muted small">{{ ladderName(m) }} · {{ m.finishedAt | date: 'shortTime' }}{{ m.note ? ' · ' + m.note : '' }}</span>
+          <div class="line" [class.voided]="m.state === 'voided'">
+            <span class="res">
+              {{ m.players[0].tag }} {{ m.state === 'cancelled' ? 'vs' : m.score[0] + '–' + m.score[1] }} {{ m.players[1].tag }}
+              @if (m.state === 'done') {
+                <span class="muted small">±{{ m.delta }}</span>
+              }
+            </span>
+            <span class="muted small">
+              {{ ladderName(m) }} · {{ m.finishedAt | date: 'shortTime' }}{{ m.note ? ' · ' + m.note : '' }}
+              @if (m.state === 'done') {
+                <button type="button" class="ghost undo" [disabled]="busy()" (click)="undo(m)">Undo</button>
+              }
+            </span>
           </div>
         }
       }
@@ -320,7 +331,10 @@ export class LadderEditor {
     .match { display: flex; gap: .5rem; align-items: center; flex-wrap: wrap; padding: .4rem 0; border-top: 1px solid var(--border); }
     .match > span { flex: 1; min-width: 14rem; }
     select { font: inherit; padding: .45rem; background: var(--bg); color: var(--text); border: 1px solid var(--border); border-radius: 6px; }
-    .line { display: flex; justify-content: space-between; gap: 1rem; padding: .3rem 0; border-top: 1px solid var(--border); }
+    .line { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: .3rem 1rem; padding: .3rem 0; border-top: 1px solid var(--border); }
+    .line.voided .res { text-decoration: line-through; color: var(--muted); }
+    .undo { margin-left: .5rem; padding: .15rem .6rem; font-size: .8rem; }
+    .danger:hover { border-color: var(--bad); color: var(--bad); }
   `,
 })
 export class LadderManage {
@@ -332,7 +346,7 @@ export class LadderManage {
   protected pick: Record<number, string | undefined> = {};
 
   protected readonly ladders = computed(() => this.live.ladder()?.ladders ?? []);
-  protected readonly recent = computed(() => (this.live.ladder()?.recent ?? []).slice(0, 15));
+  protected readonly recent = computed(() => this.live.ladder()?.recent ?? []);
   protected readonly attention = computed(() => (this.live.ladder()?.matches ?? []).filter((m) => m.state === 'disputed'));
   /** Game names of the selected events, for the game field. */
   protected readonly games = computed(() => [
@@ -416,6 +430,23 @@ export class LadderManage {
   protected endSeason(l: LadderView) {
     if (!confirm(`End season ${l.season} of ${l.name}? Ratings${l.mode === 'season_events' ? ' and points' : ''} start over; the old season stays stored.`)) return;
     return this.run(() => this.session.post(`/api/ladders/${l.id}/end-season`, {}));
+  }
+
+  /** Players with at least one counted match (newcomers have place 0). */
+  protected ranked(l: LadderView) {
+    return l.standings.filter((s) => s.place > 0).length;
+  }
+
+  protected reset(l: LadderView) {
+    const what = l.mode === 'season' ? `season ${l.season}` : l.eventName || 'this event';
+    const points = l.mode === 'season_events' && l.eventFinished ? ' Points already awarded stay until you award them again.' : '';
+    if (!confirm(`Reset ${l.name} for ${what}? All its results stop counting and everyone goes back to 1500. Running matches are cancelled.${points}`)) return;
+    return this.run(() => this.session.post(`/api/ladders/${l.id}/reset`, {}));
+  }
+
+  protected undo(m: LadderMatch) {
+    if (!confirm(`Undo ${m.players[0].tag} ${m.score[0]}–${m.score[1]} ${m.players[1].tag}? Ratings are recalculated, including every match played after it.`)) return;
+    return this.run(() => this.session.post(`/api/ladder/matches/${m.id}/undo`, {}));
   }
 
   protected archive(l: LadderView) {

@@ -441,3 +441,88 @@ func TestNewcomersOnLeaderboard(t *testing.T) {
 		t.Fatalf("points for players without a match: %+v", rows)
 	}
 }
+
+func TestUndoMatchReplaysLaterMatches(t *testing.T) {
+	f := newFixture(t)
+	ctx := context.Background()
+	l := f.ladder(ModeEvent)
+	m1 := f.play(l, "1", "2")
+	f.clk.add(time.Minute)
+	f.play(l, "1", "3")
+	f.clk.add(time.Minute)
+	m3 := f.play(l, "3", "2")
+	oldDelta := m3.Delta
+
+	must(t, f.s.UndoMatch(ctx, m1.ID, "TO"))
+	// As if only 1 beat 3, then 3 beat 2.
+	d3 := EloDelta(1484, 1500)
+	want := map[string]struct {
+		rating float64
+		w, l   int
+	}{"1": {1516, 1, 0}, "2": {1500 - d3, 0, 1}, "3": {1484 + d3, 1, 1}}
+	check := func(s *Service) {
+		t.Helper()
+		for id, w := range want {
+			r := s.ratings[ratingKey{l, 1, f.event, id}]
+			if r == nil || r.Rating != w.rating || r.Wins != w.w || r.Losses != w.l {
+				t.Fatalf("player %s: %+v, want %+v", id, r, w)
+			}
+		}
+		var got *Match
+		for _, m := range s.State().Recent {
+			if m.ID == m3.ID {
+				got = m
+			}
+			if m.ID == m1.ID && m.State != StateVoided {
+				t.Fatalf("undone match is %s", m.State)
+			}
+		}
+		if got == nil || got.Delta != d3 || got.Delta == oldDelta {
+			t.Fatalf("later match delta %+v (was %v, want %v)", got, oldDelta, d3)
+		}
+	}
+	check(f.s)
+	check(f.reload())
+	if err := f.s.UndoMatch(ctx, m1.ID, "TO"); !errors.Is(err, ErrInvalid) {
+		t.Fatalf("undo twice: %v", err)
+	}
+}
+
+func TestResetLadder(t *testing.T) {
+	f := newFixture(t)
+	ctx := context.Background()
+	l := f.ladder(ModeEvent)
+	f.play(l, "1", "2")
+	f.clk.add(time.Minute)
+	must(t, f.s.Join(ctx, who("3"), l))
+	must(t, f.s.Join(ctx, who("4"), l))
+	if len(f.s.open()) != 1 {
+		t.Fatalf("open %+v", f.s.open())
+	}
+	must(t, f.s.Join(ctx, who("5"), l)) // waits in the queue
+
+	must(t, f.s.ResetLadder(ctx, l, "TO"))
+	st := f.s.State()
+	if len(st.Matches) != 0 {
+		t.Fatalf("running match kept: %+v", st.Matches)
+	}
+	for _, m := range st.Recent {
+		if m.State == StateDone {
+			t.Fatalf("match still counts: %+v", m)
+		}
+	}
+	// Only the queued player is listed, fresh.
+	board := st.Ladders[0].Standings
+	if len(board) != 1 || board[0].UserID != "5" || board[0].Place != 0 || board[0].Rating != 1500 {
+		t.Fatalf("standings after reset %+v", board)
+	}
+	if got := f.reload().State().Ladders[0].Standings; len(got) != 1 {
+		t.Fatalf("after restart %+v", got)
+	}
+	// Play goes on from scratch.
+	f.s.Leave("5")
+	f.play(l, "1", "2")
+	if b := f.s.State().Ladders[0].Standings; b[0].UserID != "1" || b[0].Rating != 1516 {
+		t.Fatalf("after new match %+v", b)
+	}
+}

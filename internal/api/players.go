@@ -3,10 +3,12 @@ package api
 import (
 	"encoding/json"
 	"errors"
+	"log"
 	"net/http"
 	"regexp"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/Dan-Bu/BetterStartGG/internal/actions"
 	"github.com/Dan-Bu/BetterStartGG/internal/public"
@@ -147,19 +149,40 @@ func (s *Server) join(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusConflict, err.Error())
 		return
 	}
-	// Their own login first; start.gg may want organizer rights for
-	// registration tokens, so fall back to the TO's login (the player asked
-	// for exactly this registration by logging in and tapping Join).
+	// Their own login first. start.gg only lets organizers make registration
+	// tokens, so a player's login is normally refused: then the TO's login
+	// signs them up (the player asked for exactly this by logging in and
+	// tapping Join).
 	var p *startgg.RegisterForTournamentRegisterForTournamentParticipant
 	c, err := s.Auth.ClientFor(r.Context(), id.Session)
 	if err == nil {
 		p, err = register(r, c, id.UserID, body.EventIDs)
 	}
-	// Not through the internet tunnel: there anyone could use the TO's
-	// rights to join an event whose registration is closed.
-	if err != nil && startgg.KindOf(err) != startgg.KindNetwork && !public.Is(r) {
-		if to := s.Auth.PollClient(); to != nil {
-			p, err = register(r, to, id.UserID, body.EventIDs)
+	if err != nil && startgg.KindOf(err) != startgg.KindNetwork {
+		log.Printf("join: %s's own login cannot register (%v); trying the TO's", id.Name, err)
+		if !s.Auth.HasPollToken() {
+			writeError(w, http.StatusForbidden, "start.gg only lets organizers sign players up, and no TO is logged in here. Ask a TO to add you.")
+			return
+		}
+		// The TO's login also works while registration is closed. Through
+		// the internet only while it is open, so nobody joins from outside
+		// after the TO closed it.
+		if public.Is(r) {
+			open, oerr := s.registrationOpen(r, c)
+			if oerr != nil {
+				startggError(w, oerr)
+				return
+			}
+			if !open {
+				writeError(w, http.StatusForbidden, "Registration for this tournament is closed. Ask a TO at the venue to add you.")
+				return
+			}
+		}
+		p, err = register(r, s.Auth.PollClient(), id.UserID, body.EventIDs)
+		if err != nil && startgg.KindOf(err) != startgg.KindNetwork {
+			log.Printf("join: the TO's login cannot register %s either: %v", id.Name, err)
+			writeError(w, http.StatusBadGateway, "start.gg refused to sign you up, even with the organizer's login ("+err.Error()+"). Ask a TO to add you.")
+			return
 		}
 	}
 	if err != nil {
@@ -167,6 +190,29 @@ func (s *Server) join(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"entrants": s.registered(r, id.Name, p, body.EventIDs)})
+}
+
+// registrationOpen asks start.gg whether the tournament takes sign-ups now.
+func (s *Server) registrationOpen(r *http.Request, c *startgg.Client) (bool, error) {
+	if c == nil {
+		c = s.Auth.PollClient()
+	}
+	slug := s.Poller.Snapshot().Config.TournamentSlug
+	resp, err := startgg.RegistrationOpen(startgg.WithPriority(r.Context(), startgg.PriorityInteractive), c, slug)
+	if err != nil {
+		return false, err
+	}
+	t := resp.Tournament
+	if t == nil || t.IsRegistrationOpen == nil || !*t.IsRegistrationOpen {
+		return false, nil
+	}
+	now := time.Now().Unix()
+	for _, end := range []*int64{t.RegistrationClosesAt, t.EventRegistrationClosesAt} {
+		if end != nil && *end > 0 && *end < now {
+			return false, nil
+		}
+	}
+	return true, nil
 }
 
 // profileSlug turns "https://www.start.gg/user/abc123/details" into "user/abc123".

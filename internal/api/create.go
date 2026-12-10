@@ -4,48 +4,12 @@ import (
 	"encoding/json"
 	"net/http"
 	"strings"
-	"time"
 
-	"github.com/Dan-Bu/BetterStartGG/internal/series"
 	"github.com/Dan-Bu/BetterStartGG/internal/startgg"
 )
 
-// Creating tournaments and events happens on start.gg (its API cannot);
-// these endpoints do everything around it: suggest the next tournament of a
-// series, find it once created, and add phases from a template.
-
-func (s *Server) setupSeries(w http.ResponseWriter, r *http.Request) {
-	mine, err := s.Poller.MyTournaments(r.Context())
-	if err != nil {
-		writeError(w, http.StatusBadGateway, err.Error())
-		return
-	}
-	ts := make([]series.Tournament, 0, len(mine))
-	for _, t := range mine {
-		ts = append(ts, series.Tournament{Slug: t.Slug, Name: t.Name, StartAt: t.StartAt})
-	}
-	out := series.Suggest(ts, time.Now())
-	if out == nil {
-		out = []series.Next{}
-	}
-	writeJSON(w, http.StatusOK, out)
-}
-
-func (s *Server) setupFindTournament(w http.ResponseWriter, r *http.Request) {
-	var body struct {
-		Name string `json:"name"`
-	}
-	if err := json.NewDecoder(r.Body).Decode(&body); err != nil || strings.TrimSpace(body.Name) == "" {
-		writeError(w, http.StatusBadRequest, "need a name")
-		return
-	}
-	slug, err := s.Poller.FindMyTournament(startgg.WithPriority(r.Context(), startgg.PriorityInteractive), body.Name)
-	if err != nil {
-		startggError(w, err)
-		return
-	}
-	writeJSON(w, http.StatusOK, map[string]string{"slug": slug}) // "" = not found yet
-}
+// Creating events happens on start.gg (its API cannot); BetterStartGG then
+// adds the phases from a template.
 
 // PhaseSpec is one phase to create.
 type PhaseSpec struct {

@@ -273,3 +273,53 @@ func (s *Store) LadderSeasonEvents(ctx context.Context) (map[int64]int, error) {
 	}
 	return out, rows.Err()
 }
+
+// LadderMatch returns one match, or ErrNotFound.
+func (s *Store) LadderMatch(ctx context.Context, id int64) (json.RawMessage, error) {
+	var data string
+	err := s.db.QueryRowContext(ctx, `SELECT data FROM ladder_matches WHERE id = ?`, id).Scan(&data)
+	if errors.Is(err, sql.ErrNoRows) {
+		return nil, ErrNotFound
+	}
+	return json.RawMessage(data), err
+}
+
+// LadderMatchesOf returns a ladder's matches in the given state, oldest first.
+func (s *Store) LadderMatchesOf(ctx context.Context, ladderID int64, state string) ([]json.RawMessage, error) {
+	rows, err := s.db.QueryContext(ctx, `SELECT data FROM ladder_matches WHERE ladder_id = ? AND state = ? ORDER BY id`, ladderID, state)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var out []json.RawMessage
+	for rows.Next() {
+		var data string
+		if err := rows.Scan(&data); err != nil {
+			return nil, err
+		}
+		out = append(out, json.RawMessage(data))
+	}
+	return out, rows.Err()
+}
+
+// ReplaceRatings swaps all ratings of one ladder event (or season) for rows.
+func (s *Store) ReplaceRatings(ctx context.Context, ladderID int64, season int, scope string, rows []RatingRow) error {
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
+	if _, err := tx.ExecContext(ctx, `DELETE FROM ladder_ratings WHERE ladder_id = ? AND season = ? AND scope = ?`,
+		ladderID, season, scope); err != nil {
+		return err
+	}
+	for _, r := range rows {
+		if _, err := tx.ExecContext(ctx,
+			`INSERT INTO ladder_ratings(ladder_id, season, scope, user_id, tag, rating, wins, losses, last_at)
+			 VALUES(?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+			ladderID, season, scope, r.UserID, r.Tag, r.Rating, r.Wins, r.Losses, r.LastAt); err != nil {
+			return err
+		}
+	}
+	return tx.Commit()
+}
