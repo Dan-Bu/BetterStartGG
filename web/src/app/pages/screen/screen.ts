@@ -4,7 +4,6 @@ import { LiveService } from '../../core/live.service';
 import { InfoService } from '../../core/info.service';
 import { LadderMatch, LadderStanding, SetData, SetState } from '../../core/models';
 import { Bracket } from '../../bracket/bracket';
-import { SetCard } from '../../bracket/set-card';
 import { Fit } from '../../shared/fit';
 
 interface BracketView {
@@ -26,7 +25,7 @@ const TILE_ASPECT = 2;
  */
 @Component({
   selector: 'app-screen',
-  imports: [Bracket, SetCard, Fit],
+  imports: [Bracket, Fit],
   host: { '(document:keydown)': 'onKey($event)', '(document:mousemove)': 'wake()' },
   template: `
     <div class="screen" [class.with-ladder]="showLadder()">
@@ -65,8 +64,25 @@ const TILE_ASPECT = 2;
       </section>
       <aside>
         <h2>On now</h2>
-        @for (x of active(); track x.id) {
-          <app-set-card [set]="x" />
+        @for (x of active(); track x.key) {
+          <div class="now" [class.live]="x.set.state === SetState.InProgress">
+            <div class="stn">
+              <span class="lbl">Station</span>
+              <span class="num">{{ x.set.station?.number ?? '–' }}</span>
+            </div>
+            <div class="who">
+              <div class="p">{{ player(x.set, 0) }}</div>
+              <div class="vs">vs</div>
+              <div class="p">{{ player(x.set, 1) }}</div>
+              @if (x.event) {
+                <div class="game">{{ x.event }}</div>
+              }
+              <div class="meta">
+                {{ x.set.fullRoundText }} ·
+                <span class="state">{{ x.set.state === SetState.InProgress ? 'playing' : 'called' }}</span>
+              </div>
+            </div>
+          </div>
         } @empty {
           <p class="muted">No sets called.</p>
         }
@@ -191,7 +207,7 @@ export class Screen {
   private readonly win = signal({ w: window.innerWidth, h: window.innerHeight });
   /** Width / height of the bracket area (window minus the side columns and header). */
   private readonly screenAspect = computed(() => {
-    const side = (this.showLadder() ? 35 : 18) * 16;
+    const side = (this.showLadder() ? 38 : 21) * 16;
     return Math.max(0.5, (this.win().w - side) / Math.max(1, this.win().h - 64));
   });
 
@@ -199,13 +215,25 @@ export class Screen {
     return this.live.setsOf(groupId);
   }
 
-  /** Called / in-progress sets across all brackets, by station. */
-  protected readonly active = computed<SetData[]>(() =>
-    this.brackets()
-      .flatMap((b) => this.live.setsOf(b.groupId))
-      .filter((x) => x.state === SetState.Called || x.state === SetState.InProgress)
-      .sort((a, b) => (a.station?.number ?? 999) - (b.station?.number ?? 999)),
-  );
+  protected readonly SetState = SetState;
+
+  /** Called / in-progress sets across all brackets, by station; event named when there are several. */
+  protected readonly active = computed(() => {
+    const brackets = this.brackets();
+    const several = new Set(brackets.map((b) => b.eventName)).size > 1;
+    return brackets
+      .flatMap((b) =>
+        this.live
+          .setsOf(b.groupId)
+          .filter((x) => x.state === SetState.Called || x.state === SetState.InProgress)
+          .map((set) => ({ key: `${b.groupId}|${set.identifier ?? set.id}`, set, event: several ? b.eventName : '' })),
+      )
+      .sort((a, b) => (a.set.station?.number ?? 999) - (b.set.station?.number ?? 999));
+  });
+
+  protected player(s: SetData, i: number) {
+    return s.slots?.[i]?.entrant?.name ?? '—';
+  }
 
   constructor() {
     const measure = () => this.win.set({ w: window.innerWidth, h: window.innerHeight });

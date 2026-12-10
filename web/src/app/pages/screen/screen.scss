@@ -7,10 +7,10 @@
 
 .screen {
   display: grid;
-  grid-template-columns: 1fr 18rem;
+  grid-template-columns: 1fr 21rem;
   height: 100%;
   &.with-ladder {
-    grid-template-columns: 1fr 18rem 17rem;
+    grid-template-columns: 1fr 21rem 17rem;
   }
 }
 
@@ -194,5 +194,93 @@ aside.ladder {
     display: flex;
     justify-content: space-between;
     font-size: 0.9rem;
+  }
+}
+
+// On now: the station number big enough to read from across the room.
+.now {
+  display: flex;
+  align-items: stretch;
+  gap: 0.75rem;
+  background: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  overflow: hidden;
+  .stn {
+    flex: none;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    width: 5.2rem;
+    padding: 0.4rem 0.25rem;
+    background: rgb(255 181 71 / 0.14);
+    border-right: 1px solid rgb(255 181 71 / 0.35);
+    color: var(--warn);
+  }
+  .lbl {
+    font-size: 0.68rem;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.1em;
+  }
+  .num {
+    font-size: 3rem;
+    font-weight: 800;
+    line-height: 1;
+    font-variant-numeric: tabular-nums;
+    letter-spacing: -0.03em;
+  }
+  &.live .stn {
+    background: var(--accent-soft);
+    border-right-color: rgb(123 107 255 / 0.45);
+    color: var(--accent-hover);
+  }
+  .who {
+    min-width: 0;
+    flex: 1;
+    padding: 0.5rem 0.6rem;
+    text-align: center;
+  }
+  .p {
+    font-size: 1.15rem;
+    font-weight: 700;
+    line-height: 1.25;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .vs {
+    margin: 0.1rem 0;
+    font-size: 0.95rem;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.08em;
+    color: var(--faint);
+    line-height: 1.1;
+  }
+  .game {
+    margin-top: 0.35rem;
+    font-size: 0.92rem;
+    font-weight: 700;
+    color: var(--text);
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .game + .meta {
+    margin-top: 0.05rem;
+  }
+  .meta {
+    margin-top: 0.3rem;
+    font-size: 0.78rem;
+    color: var(--muted);
+  }
+  .state {
+    color: var(--warn);
+    font-weight: 600;
+  }
+  &.live .state {
+    color: var(--accent-hover);
   }
 }
