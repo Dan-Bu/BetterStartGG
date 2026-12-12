@@ -61,6 +61,8 @@ export class ReportForm {
   readonly set = input.required<SetData>();
   /** TOs can DQ; players cannot. */
   readonly allowDq = input(true);
+  /** Only a full score counts (the winner has all the games needed): ladder Elo needs it. */
+  readonly fullScore = input(false);
   readonly report = output<ReportPayload>();
   readonly cancel = output<void>();
 
@@ -112,6 +114,11 @@ export class ReportForm {
     const sc = this.scores();
     const ps = this.players();
     const complete = ps.every((p) => sc[p.id] != null);
+    if (this.fullScore()) {
+      const need = this.scoreRange().length - 1;
+      const loser = ps.find((p) => p.id !== w)!.id;
+      return complete && sc[w] === need && sc[loser] < need ? { winnerId: w, scores: { ...sc } } : null;
+    }
     // Scores only count if both are entered and agree with the winner.
     if (complete && sc[w] > Math.max(...ps.filter((p) => p.id !== w).map((p) => sc[p.id]))) {
       return { winnerId: w, scores: { ...sc } };
@@ -121,7 +128,7 @@ export class ReportForm {
 
   protected readonly label = computed(() => {
     const r = this.result();
-    if (!r) return 'Pick scores or the winner';
+    if (!r) return this.fullScore() ? 'Pick the score' : 'Pick scores or the winner';
     const ps = this.players();
     const name = (id: string) => ps.find((p) => p.id === id)?.name ?? '?';
     if (r.isDQ) return `DQ ${name(this.dq()!)} — ${name(r.winnerId)} advances`;
@@ -140,6 +147,13 @@ export class ReportForm {
   protected pickWinner(id: string) {
     this.dq.set(null);
     this.chosen.set(id);
+    if (this.fullScore()) {
+      // The winner has all the games; the loser keeps a score below that.
+      const need = this.scoreRange().length - 1;
+      const other = this.players().find((p) => p.id !== id)?.id;
+      this.scores.update((s) => ({ ...s, [id]: need, ...(other && s[other] >= need ? { [other]: 0 } : {}) }));
+      return;
+    }
     // A conflicting score would override the tap; drop scores that disagree.
     const sc = this.scores();
     const other = this.players().find((p) => p.id !== id)?.id;

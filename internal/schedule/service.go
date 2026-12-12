@@ -253,7 +253,11 @@ func (s *Service) Step(ctx context.Context) {
 		}
 		callable = append(callable, c)
 	}
-	plan := Plan(callable, w.free, w.busy, auto)
+	noStations := map[string]bool{}
+	for id := range auto {
+		noStations[id] = w.stations[id] == 0
+	}
+	plan := Plan(callable, w.free, w.busy, auto, noStations)
 
 	planned := map[string]bool{}
 	for _, a := range plan {
@@ -273,6 +277,9 @@ func (s *Service) Step(ctx context.Context) {
 		if _, err := s.actions.Do(ctx, actor, actions.Request{Kind: actions.KindCall, GroupID: g, Identifier: ident}); err != nil {
 			log.Printf("auto: call %s: %v", a.Key, err)
 			continue
+		}
+		if a.Station.ID == "" {
+			continue // event without stations: players find a free setup
 		}
 		req := actions.Request{Kind: actions.KindStation, GroupID: g, Identifier: ident,
 			Station: &actions.StationPayload{StationID: a.Station.ID, Number: a.Station.Number}}
@@ -449,12 +456,12 @@ func (w world) note(eventID string, callable []Candidate) string {
 		}
 	}
 	switch {
-	case w.stations[eventID] == 0:
-		return "No stations for this event. Add some, or share one."
 	case n == 0 && w.unstart[eventID]:
 		return "Start the bracket; automatic mode takes over from there."
 	case n == 0:
 		return ""
+	case w.stations[eventID] == 0:
+		return "Waiting for players still in other sets."
 	case w.waiting[eventID]:
 		return "Waiting for a free station or for players still in other sets."
 	default:

@@ -10,6 +10,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"strings"
 
 	_ "modernc.org/sqlite" // pure-Go SQLite driver (no cgo → easy cross-compile)
 )
@@ -297,8 +298,11 @@ func (s *Store) UpsertSets(ctx context.Context, rows []SetRow) ([]SetRow, error)
 			return nil, err
 		case oldData == string(r.Data):
 			continue // unchanged
-		case r.UpdatedAt < oldUpdated && oldID == r.ID:
-			continue // stale read: we already have a newer version
+		case r.UpdatedAt < oldUpdated && oldID == r.ID && !strings.HasPrefix(r.ID, "preview_"):
+			// Stale read: we already have a newer version. Preview sets
+			// (group not started) are generated on the fly, so the newest
+			// read always wins there: the bracket may have changed shape.
+			continue
 		}
 		if _, err := tx.ExecContext(ctx,
 			`INSERT INTO sets(group_id, identifier, id, state, updated_at, data) VALUES(?, ?, ?, ?, ?, ?)
@@ -310,6 +314,46 @@ func (s *Store) UpsertSets(ctx context.Context, rows []SetRow) ([]SetRow, error)
 		changed = append(changed, r)
 	}
 	return changed, tx.Commit()
+}
+
+// PruneSets deletes the stored sets of a group whose identifiers are not in
+// keep (start.gg no longer has them: the bracket changed shape, e.g. a player
+// joined) and that have no open outbox actions. Returns the removed
+// identifiers.
+func (s *Store) PruneSets(ctx context.Context, groupID string, keep []string) ([]string, error) {
+	want := make(map[string]bool, len(keep))
+	for _, k := range keep {
+		want[k] = true
+	}
+	rows, err := s.db.QueryContext(ctx,
+		`SELECT identifier FROM sets WHERE group_id = ? AND identifier NOT IN (
+		   SELECT identifier FROM outbox WHERE group_id = ? AND status IN (?, ?, ?))`,
+		groupID, groupID, OutboxPending, OutboxConflict, OutboxFailed)
+	if err != nil {
+		return nil, err
+	}
+	var gone []string
+	for rows.Next() {
+		var ident string
+		if err := rows.Scan(&ident); err != nil {
+			rows.Close()
+			return nil, err
+		}
+		if !want[ident] {
+			gone = append(gone, ident)
+		}
+	}
+	rows.Close()
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	for _, ident := range gone {
+		if _, err := s.db.ExecContext(ctx,
+			`DELETE FROM sets WHERE group_id = ? AND identifier = ?`, groupID, ident); err != nil {
+			return nil, err
+		}
+	}
+	return gone, nil
 }
 
 // GroupSets returns all stored sets of a phase group.

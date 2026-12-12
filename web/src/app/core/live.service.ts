@@ -175,6 +175,7 @@ export class LiveService {
     this.groups.update((all) => {
       const current = replace ? {} : { ...(all[ev.groupId] ?? {}) };
       for (const s of ev.sets ?? []) current[s.identifier ?? s.id] = s;
+      for (const ident of ev.removed ?? []) delete current[ident];
       return { ...all, [ev.groupId]: current };
     });
   }

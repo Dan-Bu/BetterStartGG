@@ -121,17 +121,22 @@ func TestHeldSetIsLeftAlone(t *testing.T) {
 	}
 }
 
-func TestNoStationsNote(t *testing.T) {
+func TestAutoModeWithoutStations(t *testing.T) {
 	e := setup(t)
 	ctx := context.Background()
+	// Every station belongs to the other event: e1 has none, so its sets are
+	// called without a station, as many as have free players.
 	for _, s := range []string{"s1", "s2", "s3"} {
 		_ = e.svc.SetStationEvent(ctx, s, "e2")
 	}
 	_ = e.svc.SetAuto(ctx, "e1", true, to)
-	if n := e.svc.State().Notes["e1"]; n == "" {
-		t.Fatal("no note for an event without stations")
+	for _, ident := range []string{"A", "B"} {
+		s := e.set(t, ident)
+		if deref(s.State) != startgg.SetStateCalled || s.Station != nil {
+			t.Fatalf("%s: state %d station %+v, want called without station", ident, deref(s.State), s.Station)
+		}
 	}
-	if s := e.set(t, "A"); deref(s.State) != startgg.SetStateCreated {
-		t.Fatal("called without a station")
+	if n := e.svc.State().Notes["e1"]; n != "" {
+		t.Fatalf("note %q while sets were called", n)
 	}
 }

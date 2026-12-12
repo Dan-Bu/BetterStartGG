@@ -1,10 +1,10 @@
 import { Component, DestroyRef, computed, effect, inject, signal, untracked } from '@angular/core';
-import { NgTemplateOutlet } from '@angular/common';
 import { RouterLink } from '@angular/router';
 import { LiveService } from '../../core/live.service';
 import { SessionService } from '../../core/session.service';
-import { LadderMatch, LadderView } from '../../core/models';
-import { Alert, scoreOptions } from './alert';
+import { LadderMatch, LadderView, ReportPayload, SetData } from '../../core/models';
+import { ReportForm } from '../../shared/report-form';
+import { Alert } from './alert';
 
 /**
  * Ladder for players (phones): queue, "Match found" with sound and
@@ -12,7 +12,7 @@ import { Alert, scoreOptions } from './alert';
  */
 @Component({
   selector: 'app-ladder',
-  imports: [RouterLink, NgTemplateOutlet],
+  imports: [RouterLink, ReportForm],
   template: `
     @if (session.me(); as me) {
       @if (!me.loggedIn) {
@@ -22,6 +22,7 @@ import { Alert, scoreOptions } from './alert';
           @if (me.loginConfigured) {
             <p>Queue up, get matched against someone your level, play, climb.</p>
             <button type="button" class="big" (click)="session.login('player', '/ladder')">Log in with start.gg</button>
+            <p class="muted small">If start.gg shows an error after you sign in there, come back here and tap this again: the second try works.</p>
           } @else {
             <p class="muted">Login is not set up at this event. Ask the TO.</p>
           }
@@ -52,7 +53,11 @@ import { Alert, scoreOptions } from './alert';
                 <div class="status">Playing</div>
                 <div class="vs">vs <strong>{{ opp(m).tag }}</strong></div>
                 <div class="muted small">{{ ladderName(m) }} · best of {{ m.bestOf }} · find a free setup</div>
-                <ng-container *ngTemplateOutlet="reportForm; context: { m: m }" />
+                @if (reporting() === m.id) {
+                  <app-report-form [set]="matchSet()!" [allowDq]="false" [fullScore]="true" (report)="sendReport(m, $event)" (cancel)="reporting.set(null)" />
+                } @else {
+                  <button type="button" class="big" (click)="reporting.set(m.id)">Report result</button>
+                }
               }
               @case ('reported') {
                 @if (m.reportedBy === myId()) {
@@ -61,18 +66,21 @@ import { Alert, scoreOptions } from './alert';
                   <p class="muted">
                     Waiting for {{ opp(m).tag }} to confirm. It counts automatically in {{ clock(left(m.confirmBy)) }}.
                   </p>
-                  <button type="button" class="big" [disabled]="busy()" (click)="queue(m.ladderId)">Queue again</button>
-                  <details>
-                    <summary class="muted small">Wrong score?</summary>
-                    <ng-container *ngTemplateOutlet="reportForm; context: { m: m }" />
-                  </details>
+                  @if (reporting() === m.id) {
+                    <app-report-form [set]="matchSet()!" [allowDq]="false" [fullScore]="true" (report)="sendReport(m, $event)" (cancel)="reporting.set(null)" />
+                  } @else {
+                    <div class="row">
+                      <button type="button" class="big" [disabled]="busy()" (click)="queue(m.ladderId)">Queue again</button>
+                      <button type="button" class="big ghost" (click)="reporting.set(m.id)">Change</button>
+                    </div>
+                  }
                 } @else {
                   <div class="status">Confirm the result</div>
-                  <div class="vs">{{ opp(m).tag }} says: {{ resultText(m) }}</div>
+                  <p class="claim">{{ opp(m).tag }} reported <strong>{{ describe(m) }}</strong>. Is that right?</p>
                   <p class="muted small">Counts automatically in {{ clock(left(m.confirmBy)) }}.</p>
                   <div class="row">
-                    <button type="button" class="big" [disabled]="busy()" (click)="confirm(m, true)">Correct</button>
-                    <button type="button" class="big ghost" [disabled]="busy()" (click)="confirm(m, false)">Wrong</button>
+                    <button type="button" class="big" [disabled]="busy()" (click)="confirm(m, true)">Yes, confirm</button>
+                    <button type="button" class="big ghost" [disabled]="busy()" (click)="confirm(m, false)">No</button>
                   </div>
                 }
               }
@@ -194,21 +202,6 @@ import { Alert, scoreOptions } from './alert';
       }
     </p>
 
-    <ng-template #reportForm let-m="m">
-      <p class="small">Your score:</p>
-      <div class="scores">
-        @for (o of options(m); track o.label) {
-          <button type="button" [class.win]="o.mine > o.theirs" [class.sel]="picked() === o.label" (click)="picked.set(o.label)">
-            {{ o.label }}
-          </button>
-        }
-      </div>
-      @if (pickedOption(m); as o) {
-        <button type="button" class="big" [disabled]="busy()" (click)="report(m, o.mine, o.theirs)">
-          Send: I {{ o.mine > o.theirs ? 'won' : 'lost' }} {{ o.label }}
-        </button>
-      }
-    </ng-template>
   `,
   styles: `
     :host { display: block; max-width: 30rem; margin: 0 auto; }
@@ -216,6 +209,7 @@ import { Alert, scoreOptions } from './alert';
     .idle { padding: 1.5rem 1rem; border: 1px dashed var(--border-strong); border-radius: var(--radius); }
     .big { width: 100%; min-height: 3rem; padding: .8rem; font-size: 1.05rem; margin-top: .6rem; }
     .row { display: flex; gap: .6rem; }
+    .claim { margin: .6rem 0 .2rem; }
     .card { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius-lg);
             padding: 1rem 1.1rem; margin-bottom: .9rem; box-shadow: var(--shadow); }
     /* Purple only while the ladder needs you: searching, playing. */
@@ -242,13 +236,6 @@ import { Alert, scoreOptions } from './alert';
     .spinner { width: 2.5rem; height: 2.5rem; margin: .8rem auto; border-radius: 50%; border: 3px solid var(--border);
                border-top-color: var(--accent); animation: spin .9s linear infinite; }
     @keyframes spin { to { transform: rotate(360deg); } }
-    .scores { display: grid; grid-template-columns: repeat(auto-fill, minmax(4.5rem, 1fr)); gap: .4rem; }
-    .scores button { min-height: 2.6rem; background: var(--bg); border: 1px solid var(--border); color: var(--text); padding: .6rem 0;
-                     font-variant-numeric: tabular-nums; }
-    .scores button:hover:not(:disabled) { background: var(--surface-2); border-color: var(--border-strong); }
-    .scores button.win { border-color: rgb(55 211 154 / .45); }
-    .scores button.sel, .scores button.sel:hover:not(:disabled) { background: var(--accent); border-color: var(--accent); color: #fff; }
-    details { margin-top: .6rem; }
     .list-label .sub { text-transform: none; letter-spacing: 0; font-weight: 500; color: var(--faint); }
     .board { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); padding: .35rem .5rem; }
     .board h3 { font-size: .7rem; font-weight: 700; text-transform: uppercase; letter-spacing: .08em; color: var(--faint); margin: .7rem .5rem .2rem; }
@@ -264,7 +251,8 @@ export class LadderPage {
   protected readonly session = inject(SessionService);
   protected readonly error = signal('');
   protected readonly busy = signal(false);
-  protected readonly picked = signal<string | null>(null);
+  /** Match whose report form is open. */
+  protected readonly reporting = signal<number | null>(null);
   /** Ticks 4× a second for countdowns. */
   private readonly tick = signal(0);
   private readonly alert = new Alert();
@@ -301,6 +289,7 @@ export class LadderPage {
     const timer = setInterval(() => this.tick.update((n) => n + 1), 250);
     // Ring when a new offer for me shows up.
     let lastOffer = 0;
+    let lastStep = '';
     effect(() => {
       const m = this.myMatch();
       if (m?.state === 'accept' && m.id !== lastOffer) {
@@ -308,7 +297,12 @@ export class LadderPage {
         if (!m.accepted[this.me_(m)]) untracked(() => this.alert.ring());
       }
       if (m?.state !== 'accept') this.alert.stopTitle();
-      if (m?.state === 'playing' || !m) this.picked.set(null);
+      // A new match or a new step closes the report form.
+      const step = m ? `${m.id}:${m.state}:${m.reportedBy ?? ''}` : '';
+      if (step !== lastStep) {
+        lastStep = step;
+        untracked(() => this.reporting.set(null));
+      }
     });
     // Keep the screen on while waiting, so the phone does not sleep through a match.
     effect(() => {
@@ -367,12 +361,33 @@ export class LadderPage {
     return `${Math.floor(sec / 60)}:${String(sec % 60).padStart(2, '0')}`;
   }
 
-  protected options(m: LadderMatch) {
-    return scoreOptions(m.bestOf);
+  /** My match as a set for the report form: me first, then my opponent. */
+  protected readonly matchSet = computed<SetData | null>(() => {
+    const m = this.myMatch();
+    if (!m) return null;
+    const i = this.me_(m);
+    const slot = (id: string, name: string) => ({
+      slotIndex: null, prereqType: null, prereqId: null, prereqPlacement: null, seed: null, standing: null,
+      entrant: { id, name },
+    });
+    return {
+      id: String(m.id), identifier: null, round: null, fullRoundText: null, state: null, winnerId: null,
+      displayScore: null, startedAt: null, completedAt: null, updatedAt: null, wPlacement: null, lPlacement: null,
+      totalGames: null, bestOf: m.bestOf, station: null,
+      slots: [slot('me', m.players[i].tag), slot('opp', m.players[1 - i].tag)],
+    };
+  });
+
+  protected sendReport(m: LadderMatch, r: ReportPayload) {
+    if (!r.scores) return;
+    this.reporting.set(null);
+    return this.report(m, r.scores['me'], r.scores['opp']);
   }
 
-  protected pickedOption(m: LadderMatch) {
-    return this.options(m).find((o) => o.label === this.picked()) ?? null;
+  /** "Wolf wins 3–1", from the reported score. */
+  protected describe(m: LadderMatch) {
+    const w = m.score[0] > m.score[1] ? 0 : 1;
+    return `${m.players[w].tag} wins ${m.score[w]}–${m.score[1 - w]}`;
   }
 
   protected resultText(m: LadderMatch) {

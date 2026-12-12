@@ -187,3 +187,33 @@ func TestMigrateLadderPointsToNamedSeasons(t *testing.T) {
 		t.Fatalf("booked %d", booked)
 	}
 }
+
+func TestPreviewSetsAlwaysTakeNewestRead(t *testing.T) {
+	s := openTest(t)
+	ctx := context.Background()
+	_, _ = s.UpsertSets(ctx, []SetRow{row("preview_1_1_0", 60, 1)})
+	// The bracket was rebuilt (a player joined): the new preview may carry an
+	// older updatedAt but is still the truth.
+	if ch, _ := s.UpsertSets(ctx, []SetRow{row("preview_1_1_0", 50, 2)}); len(ch) != 1 {
+		t.Fatal("rebuilt preview set was ignored as stale")
+	}
+}
+
+func TestPruneSets(t *testing.T) {
+	s := openTest(t)
+	ctx := context.Background()
+	mk := func(ident string) SetRow {
+		r := row("preview_"+ident, 1, 1)
+		r.Identifier = ident
+		return r
+	}
+	_, _ = s.UpsertSets(ctx, []SetRow{mk("A"), mk("B"), mk("C")})
+	gone, err := s.PruneSets(ctx, "g1", []string{"A", "C"})
+	if err != nil || len(gone) != 1 || gone[0] != "B" {
+		t.Fatalf("pruned %v err %v, want [B]", gone, err)
+	}
+	rows, _ := s.GroupSets(ctx, "g1")
+	if len(rows) != 2 {
+		t.Fatalf("%d rows left, want 2", len(rows))
+	}
+}

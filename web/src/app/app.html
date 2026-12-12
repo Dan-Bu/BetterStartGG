@@ -103,7 +103,7 @@
 
 @if (session.loginUnfinished()) {
   <div class="banner retry" role="status">
-    <span>Login didn't come back? start.gg often needs a second try right after you log in on its site.</span>
+    <span>Login didn't finish? If you had to sign in on start.gg first, it often loses the login (or says "authorization session expired"). The second try works.</span>
     <button type="button" (click)="session.retryLogin()">Log in again</button>
     <button type="button" class="link" (click)="session.forgetLogin()">Dismiss</button>
   </div>

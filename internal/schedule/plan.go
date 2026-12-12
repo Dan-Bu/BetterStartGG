@@ -81,7 +81,8 @@ type Station struct {
 	EventID string `json:"eventId"`
 }
 
-// Assignment is a set to call to a station.
+// Assignment is a set to call to a station; a zero Station (no ID) means
+// call it without one.
 type Assignment struct {
 	Key     string
 	Station Station
@@ -107,9 +108,10 @@ func Rank(cands []Candidate, now int64) []Candidate {
 
 // Plan picks, for the events in auto mode, which ranked candidates go to
 // which free stations. A set takes a station of its own event first (lowest
-// number), else a shared one. Players in busy, or already given a set here,
-// are skipped.
-func Plan(ranked []Candidate, free []Station, busy map[string]bool, auto map[string]bool) []Assignment {
+// number), else a shared one. Events in noStations have no stations at all:
+// their sets are called without one, as many as have free players. Players in
+// busy, or already given a set here, are skipped.
+func Plan(ranked []Candidate, free []Station, busy, auto, noStations map[string]bool) []Assignment {
 	stations := append([]Station(nil), free...)
 	sort.SliceStable(stations, func(i, j int) bool { return stations[i].Number < stations[j].Number })
 	taken := map[string]bool{}
@@ -121,12 +123,16 @@ func Plan(ranked []Candidate, free []Station, busy map[string]bool, auto map[str
 		if !auto[c.EventID] || anyTaken(c.Players, taken) {
 			continue
 		}
-		i := pickStation(stations, c.EventID)
-		if i < 0 {
-			continue
+		if noStations[c.EventID] {
+			out = append(out, Assignment{Key: c.Key})
+		} else {
+			i := pickStation(stations, c.EventID)
+			if i < 0 {
+				continue
+			}
+			out = append(out, Assignment{Key: c.Key, Station: stations[i]})
+			stations = append(stations[:i], stations[i+1:]...)
 		}
-		out = append(out, Assignment{Key: c.Key, Station: stations[i]})
-		stations = append(stations[:i], stations[i+1:]...)
 		for _, p := range c.Players {
 			taken[p] = true
 		}

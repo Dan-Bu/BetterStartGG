@@ -645,3 +645,67 @@ func TestUnstartKeepsRemoteResult(t *testing.T) {
 		}
 	}
 }
+
+// A group starts while a set still has a queued action: start.gg now reports
+// real IDs. The held set keeps its local state but must take its real ID, and
+// the sets pointing at it must find it, or the bracket view falls apart.
+func TestHeldSetTakesRealIDsWhenGroupStarts(t *testing.T) {
+	e := setup(t)
+	ctx := context.Background()
+	raw, _ := os.ReadFile(fixture)
+	var plain []map[string]any
+	_ = json.Unmarshal(raw, &plain)
+	build := func(prefix string) []*startgg.SetFields {
+		var out []map[string]any
+		for _, x := range plain[:2] { // A and B: round 1
+			c := map[string]any{}
+			for k, v := range x {
+				c[k] = v
+			}
+			c["id"] = prefix + x["identifier"].(string)
+			c["state"] = float64(startgg.SetStateCreated)
+			out = append(out, c)
+		}
+		out = append(out, map[string]any{
+			"id": prefix + "C", "identifier": "C", "round": 2, "state": 1,
+			"slots": []any{
+				map[string]any{"slotIndex": 0, "prereqType": "set", "prereqId": prefix + "A", "prereqPlacement": 1},
+				map[string]any{"slotIndex": 1, "prereqType": "set", "prereqId": prefix + "B", "prereqPlacement": 1},
+			},
+		})
+		b, _ := json.Marshal(out)
+		var sets []*startgg.SetFields
+		_ = json.Unmarshal(b, &sets)
+		return sets
+	}
+	if err := e.poll.StoreSets(ctx, "g2", build("preview_9_")); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := e.svc.Do(ctx, to, Request{Kind: KindCall, GroupID: "g2", Identifier: "A"}); err != nil {
+		t.Fatal(err)
+	}
+	// Not sent yet (no worker); start.gg's poll already shows real IDs.
+	if err := e.poll.StoreSets(ctx, "g2", build("900")); err != nil {
+		t.Fatal(err)
+	}
+	get := func(ident string) (store.SetRow, startgg.SetFields) {
+		row, err := e.store.GetSet(ctx, "g2", ident)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var s startgg.SetFields
+		_ = json.Unmarshal(row.Data, &s)
+		return row, s
+	}
+	rowA, a := get("A")
+	if rowA.ID != "900A" || string(*a.Id) != "900A" {
+		t.Fatalf("held set A has ID %s / %s, want 900A", rowA.ID, *a.Id)
+	}
+	if deref(a.State) != startgg.SetStateCalled {
+		t.Fatalf("held set A lost its local call: state %d", deref(a.State))
+	}
+	_, c := get("C")
+	if got := *c.Slots[0].PrereqId; got != "900A" {
+		t.Fatalf("C points at %s, want 900A", got)
+	}
+}

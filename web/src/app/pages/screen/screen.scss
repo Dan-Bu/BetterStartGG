@@ -7,10 +7,20 @@
 
 .screen {
   display: grid;
-  grid-template-columns: 1fr 21rem;
+  grid-template-columns: minmax(0, 1fr) auto;
   height: 100%;
+}
+
+// Right side: On now (+ Ladder), the QR code in its own box below.
+.side {
+  display: grid;
+  grid-template-columns: 18rem;
+  grid-template-rows: minmax(0, 1fr) auto;
+  min-height: 0;
+  background: var(--surface);
+  border-left: 1px solid var(--border);
   &.with-ladder {
-    grid-template-columns: 1fr 21rem 17rem;
+    grid-template-columns: 18rem 14rem;
   }
 }
 
@@ -104,9 +114,8 @@ h1 {
 
 aside {
   overflow-x: hidden;
-  background: var(--surface);
-  border-left: 1px solid var(--border);
-  padding: 1.5rem 1rem;
+  min-height: 0;
+  padding: 1.25rem 0.85rem;
   overflow-y: auto;
   display: flex;
   flex-direction: column;
@@ -142,27 +151,45 @@ aside {
 }
 
 .qr {
-  margin-top: auto;
+  grid-column: 1 / -1;
   display: flex;
-  flex-direction: column;
-  gap: 0.5rem;
+  flex-wrap: wrap;
+  justify-content: center;
   align-items: center;
-  text-align: center;
+  gap: 0.6rem 1rem;
+  margin: 0 0.85rem 0.85rem;
+  padding: 0.9rem;
+  background: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
   font-size: 0.9rem;
+  text-align: center;
   img {
+    width: 12rem;
+    height: 12rem;
     background: #fff;
-    padding: 0.35rem;
-    border-radius: 6px;
+    padding: 0.5rem;
+    border-radius: 8px;
     flex: none;
   }
+  span {
+    flex: 1 1 11rem;
+    max-width: 17rem;
+  }
+  strong {
+    font-size: 1.1rem;
+  }
   code {
-    font-size: 0.8rem;
+    display: inline-block;
+    margin-top: 0.3rem;
+    font-size: 0.72rem;
     color: var(--muted);
-    word-break: break-all; // tunnel addresses are long
+    overflow-wrap: anywhere; // tunnel addresses are long
   }
 }
 
 aside.ladder {
+  border-left: 1px solid var(--border);
   .lm {
     background: var(--bg);
     border: 1px solid var(--border);
@@ -176,7 +203,7 @@ aside.ladder {
   .names {
     display: flex;
     gap: 0.4rem;
-    font-size: 1.1rem;
+    font-size: 1rem;
     font-weight: 600;
     flex-wrap: wrap;
   }
@@ -201,7 +228,7 @@ aside.ladder {
 .now {
   display: flex;
   align-items: stretch;
-  gap: 0.75rem;
+  flex: none;
   background: var(--bg);
   border: 1px solid var(--border);
   border-radius: var(--radius);
@@ -212,8 +239,8 @@ aside.ladder {
     flex-direction: column;
     align-items: center;
     justify-content: center;
-    width: 5.2rem;
-    padding: 0.4rem 0.25rem;
+    width: 4.6rem;
+    padding: 0.35rem 0.2rem;
     background: rgb(255 181 71 / 0.14);
     border-right: 1px solid rgb(255 181 71 / 0.35);
     color: var(--warn);
@@ -239,11 +266,11 @@ aside.ladder {
   .who {
     min-width: 0;
     flex: 1;
-    padding: 0.5rem 0.6rem;
+    padding: 0.4rem 0.5rem;
     text-align: center;
   }
   .p {
-    font-size: 1.15rem;
+    font-size: 1.1rem;
     font-weight: 700;
     line-height: 1.25;
     overflow: hidden;

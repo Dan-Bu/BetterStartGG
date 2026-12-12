@@ -82,7 +82,7 @@ func TestPlanStationsAndPlayers(t *testing.T) {
 		{ID: "s9", Number: 9},
 	}
 	busy := map[string]bool{"cat": true}
-	got := Plan(ranked, free, busy, map[string]bool{"t8": true, "sf": true})
+	got := Plan(ranked, free, busy, map[string]bool{"t8": true, "sf": true}, nil)
 	want := []string{"t8-1 → station 1", "sf-2 → station 3", "sf-3 → station 9"}
 	if len(got) != len(want) {
 		t.Fatalf("plan = %v, want %v", got, want)

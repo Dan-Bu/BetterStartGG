@@ -528,6 +528,7 @@ func (s *Service) finish(ctx context.Context, it store.OutboxItem, sets []*start
 // shows what the actions wanted, they are done; if it shows a contradicting
 // result, they become conflicts.
 func (s *Service) filterRemote(ctx context.Context, rows []store.SetRow) []store.SetRow {
+	remap := s.newIDs(ctx, rows)
 	out := rows[:0]
 	changed := false
 	for _, r := range rows {
@@ -559,12 +560,87 @@ func (s *Service) filterRemote(ctx context.Context, rows []store.SetRow) []store
 		}
 		if allDone {
 			out = append(out, r)
+		} else if row, ok := s.withNewIDs(ctx, r.GroupID, r.Identifier, remap); ok {
+			// Keep our version, but with start.gg's new IDs: the other sets
+			// of the group now point at the real IDs, and a set left on its
+			// preview ID would drop out of the bracket tree.
+			out = append(out, row)
 		}
 	}
 	if changed {
 		s.publishOutbox(ctx)
 	}
 	return s.reprogress(ctx, out)
+}
+
+// newIDs maps the preview IDs of stored sets to the real IDs start.gg now
+// reports for them (same group and identifier): a group just started.
+func (s *Service) newIDs(ctx context.Context, rows []store.SetRow) map[string]string {
+	remap := map[string]string{}
+	stored := map[string]map[string]string{} // group → identifier → stored ID
+	for _, r := range rows {
+		if startgg.ID(r.ID).IsPreview() {
+			continue
+		}
+		ids, ok := stored[r.GroupID]
+		if !ok {
+			ids = map[string]string{}
+			if rs, err := s.store.GroupSets(ctx, r.GroupID); err == nil {
+				for _, sr := range rs {
+					ids[sr.Identifier] = sr.ID
+				}
+			}
+			stored[r.GroupID] = ids
+		}
+		if old := ids[r.Identifier]; old != r.ID && startgg.ID(old).IsPreview() {
+			remap[old] = r.ID
+		}
+	}
+	return remap
+}
+
+// withNewIDs returns the stored set with preview IDs (its own and those of
+// the sets feeding it) swapped for real ones; false if nothing changed.
+func (s *Service) withNewIDs(ctx context.Context, groupID, ident string, remap map[string]string) (store.SetRow, bool) {
+	if len(remap) == 0 {
+		return store.SetRow{}, false
+	}
+	row, err := s.store.GetSet(ctx, groupID, ident)
+	if err != nil {
+		return store.SetRow{}, false
+	}
+	var set startgg.SetFields
+	if err := json.Unmarshal(row.Data, &set); err != nil {
+		return store.SetRow{}, false
+	}
+	changed := false
+	if set.Id != nil {
+		if real, ok := remap[string(*set.Id)]; ok {
+			set.Id = ptr(startgg.ID(real))
+			changed = true
+		}
+	}
+	for _, sl := range set.Slots {
+		if sl == nil || sl.PrereqId == nil {
+			continue
+		}
+		if real, ok := remap[*sl.PrereqId]; ok {
+			sl.PrereqId = ptr(real)
+			changed = true
+		}
+	}
+	if !changed {
+		return store.SetRow{}, false
+	}
+	data, err := json.Marshal(&set)
+	if err != nil {
+		return store.SetRow{}, false
+	}
+	row.Data = data
+	if set.Id != nil {
+		row.ID = string(*set.Id)
+	}
+	return row, true
 }
 
 // OutboxEvent is broadcast whenever the outbox changes.

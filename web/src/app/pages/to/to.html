@@ -51,7 +51,7 @@
                 <strong>Automatic mode</strong>
                 <span class="muted small">
                   @if (auto()) {
-                    {{ autoNote() || 'Calls the most urgent set whenever a station is free.' }}
+                    {{ autoNote() || (ownStations().length || sharedStations().length ? 'Calls the most urgent set whenever a station is free.' : 'No stations: calls every set whose players are free.') }}
                   } @else {
                     Let Callout call sets to free stations, losers side included.
                   }
@@ -248,7 +248,7 @@
               }
             </div>
           } @empty {
-            <p class="muted small">No stations yet. With stations, "Call" puts the set on the lowest free one, and automatic mode can run.</p>
+            <p class="muted small">No stations yet. With stations, "Call" and automatic mode put sets on the lowest free one; without, sets are just called.</p>
           }
           <p>
             <button type="button" [disabled]="stationBusy()" (click)="addStation()">

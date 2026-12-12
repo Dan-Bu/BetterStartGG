@@ -56,6 +56,8 @@ type Overview = startgg.TournamentOverviewTournament
 type SetsEvent struct {
 	GroupID string            `json:"groupId"`
 	Sets    []json.RawMessage `json:"sets"`
+	// Identifiers of sets start.gg no longer has (the bracket changed shape).
+	Removed []string `json:"removed,omitempty"`
 }
 
 // Poller syncs start.gg → store → devices.
@@ -315,7 +317,26 @@ func (p *Poller) SyncGroup(ctx context.Context, groupID string, prio startgg.Pri
 	if len(nodes) == 0 {
 		return nil
 	}
-	return p.StoreSets(ctx, groupID, nodes)
+	if err := p.StoreSets(ctx, groupID, nodes); err != nil || p.held(groupID) {
+		return err
+	}
+	// A full read: sets start.gg no longer has are gone (the bracket was
+	// rebuilt, e.g. a player joined). Left in place they'd float loose in
+	// the bracket view.
+	keep := make([]string, 0, len(nodes))
+	for _, n := range nodes {
+		if n != nil && n.Identifier != nil {
+			keep = append(keep, *n.Identifier)
+		}
+	}
+	gone, err := p.store.PruneSets(ctx, groupID, keep)
+	if err != nil {
+		return err
+	}
+	if len(gone) > 0 {
+		p.hub.Publish("sets", &SetsEvent{GroupID: groupID, Removed: gone})
+	}
+	return nil
 }
 
 // SetIDs fetches the current start.gg set IDs of a group by identifier,

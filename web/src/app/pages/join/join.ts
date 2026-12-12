@@ -33,6 +33,7 @@ interface MySet {
           @if (me.loginConfigured) {
             <p>Log in with your start.gg account to see your matches and report results.</p>
             <button type="button" class="big" (click)="session.login('player', '/join')">Log in with start.gg</button>
+            <p class="muted small">If start.gg shows an error after you sign in there, come back here and tap this again: the second try works.</p>
             <p class="muted small">Your login stays on this device.</p>
           } @else {
             <p class="muted">Login is not set up at this event. Register on start.gg, or tell the TO.</p>

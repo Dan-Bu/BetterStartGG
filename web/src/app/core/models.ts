@@ -247,6 +247,8 @@ export const LADDER_MODES: { mode: LadderMode; label: string; hint: string }[] =
 export interface SetsEvent {
   groupId: string;
   sets: SetData[];
+  /** Identifiers of sets start.gg no longer has (the bracket changed shape). */
+  removed?: string[];
 }
 
 export interface TournamentSummary {

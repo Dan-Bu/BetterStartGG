@@ -28,7 +28,7 @@ const TILE_ASPECT = 2;
   imports: [Bracket, Fit],
   host: { '(document:keydown)': 'onKey($event)', '(document:mousemove)': 'wake()' },
   template: `
-    <div class="screen" [class.with-ladder]="showLadder()">
+    <div class="screen">
       <section class="main">
         <nav class="views" [class.hide]="!chrome()">
           <button type="button" [class.on]="current() === null" (click)="show(null)">Overview</button>
@@ -62,14 +62,17 @@ const TILE_ASPECT = 2;
           <p class="muted">No brackets to show yet.</p>
         }
       </section>
-      <aside>
+      <div class="side" [class.with-ladder]="showLadder()">
+      <aside class="on-now">
         <h2>On now</h2>
         @for (x of active(); track x.key) {
           <div class="now" [class.live]="x.set.state === SetState.InProgress">
-            <div class="stn">
-              <span class="lbl">Station</span>
-              <span class="num">{{ x.set.station?.number ?? '–' }}</span>
-            </div>
+            @if (x.set.station?.number; as n) {
+              <div class="stn">
+                <span class="lbl">Station</span>
+                <span class="num">{{ n }}</span>
+              </div>
+            }
             <div class="who">
               <div class="p">{{ player(x.set, 0) }}</div>
               <div class="vs">vs</div>
@@ -85,12 +88,6 @@ const TILE_ASPECT = 2;
           </div>
         } @empty {
           <p class="muted">No sets called.</p>
-        }
-        @if (ladderUrl(); as u) {
-          <div class="qr">
-            <img [src]="'/api/qr?text=' + encode(u)" width="132" height="132" alt="" />
-            <span>Play the ladder on your phone{{ isPublic() ? '' : ' (venue Wi-Fi)' }}<br /><code>{{ u }}</code></span>
-          </div>
         }
       </aside>
       @if (showLadder()) {
@@ -119,6 +116,16 @@ const TILE_ASPECT = 2;
           }
         </aside>
       }
+      @if (ladderUrl(); as u) {
+        <div class="qr">
+          <img [src]="'/api/qr?text=' + encode(u)" alt="" />
+          <span>
+            <strong>Play the ladder</strong><br />
+            Scan with your phone{{ isPublic() ? '' : ' (venue Wi-Fi)' }}<br /><code>{{ u }}</code>
+          </span>
+        </div>
+      }
+      </div>
     </div>
     <button class="fs" [class.hide]="!chrome()" (click)="fullscreen()" title="Fullscreen (F)">⛶</button>
   `,
@@ -207,7 +214,7 @@ export class Screen {
   private readonly win = signal({ w: window.innerWidth, h: window.innerHeight });
   /** Width / height of the bracket area (window minus the side columns and header). */
   private readonly screenAspect = computed(() => {
-    const side = (this.showLadder() ? 38 : 21) * 16;
+    const side = (this.showLadder() ? 32 : 18) * 16;
     return Math.max(0.5, (this.win().w - side) / Math.max(1, this.win().h - 64));
   });
 

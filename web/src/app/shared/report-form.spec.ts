@@ -10,9 +10,10 @@ const set = {
 } as unknown as SetData;
 
 describe('ReportForm', () => {
-  async function render() {
+  async function render(fullScore = false) {
     const fixture = TestBed.createComponent(ReportForm);
     fixture.componentRef.setInput('set', set);
+    fixture.componentRef.setInput('fullScore', fullScore);
     let sent: ReportPayload | undefined;
     fixture.componentInstance.report.subscribe((r) => (sent = r));
     await fixture.whenStable();
@@ -40,5 +41,18 @@ describe('ReportForm', () => {
     fixture.componentRef.setInput('set', { ...set, state: 2 });
     await fixture.whenStable();
     expect(el.querySelector('.submit')!.textContent).toContain('Bob wins 2–0');
+  });
+
+  it('with fullScore, only a finished score counts; tapping a name gives them the games', async () => {
+    const { fixture, el, scoreButtons, sent } = await render(true);
+    const submit = el.querySelector<HTMLButtonElement>('.submit')!;
+    scoreButtons(0)[1].click(); // 1–0 is no finished best of 3
+    await fixture.whenStable();
+    expect(submit.disabled).toBe(true);
+    el.querySelectorAll<HTMLButtonElement>('.name')[1].click(); // Bob won
+    await fixture.whenStable();
+    expect(submit.textContent).toContain('Bob wins 2–1');
+    submit.click();
+    expect(sent()).toEqual({ winnerId: '20', scores: { '10': 1, '20': 2 } });
   });
 });
