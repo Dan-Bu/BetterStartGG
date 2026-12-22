@@ -1,0 +1,1048 @@
+{
+"data": {
+"phaseGroup": {
+"id": 1,
+"state": 3,
+"sets": {
+"pageInfo": {
+"total": 18,
+"totalPages": 1
+},
+"nodes": [
+{
+"id": 111221273,
+"phaseGroup": {
+"id": 1
+},
+"identifier": "L",
+"round": -1,
+"fullRoundText": "Losers Round 1",
+"state": 1,
+"winnerId": null,
+"displayScore": null,
+"startedAt": null,
+"completedAt": null,
+"updatedAt": 1797272875,
+"wPlacement": null,
+"lPlacement": 7,
+"totalGames": 5,
+"bestOf": 3,
+"station": null,
+"slots": [
+{
+"slotIndex": 0,
+"prereqType": "bye",
+"prereqId": null,
+"prereqPlacement": null,
+"seed": null,
+"entrant": null,
+"standing": null
+},
+{
+"slotIndex": 1,
+"prereqType": "bye",
+"prereqId": null,
+"prereqPlacement": null,
+"seed": null,
+"entrant": null,
+"standing": null
+}
+]
+},
+{
+"id": 111221274,
+"phaseGroup": {
+"id": 1
+},
+"identifier": "M",
+"round": -1,
+"fullRoundText": "Losers Round 1",
+"state": 1,
+"winnerId": null,
+"displayScore": null,
+"startedAt": null,
+"completedAt": null,
+"updatedAt": 1797272875,
+"wPlacement": null,
+"lPlacement": 7,
+"totalGames": 5,
+"bestOf": 3,
+"station": null,
+"slots": [
+{
+"slotIndex": 0,
+"prereqType": "bye",
+"prereqId": null,
+"prereqPlacement": null,
+"seed": null,
+"entrant": null,
+"standing": null
+},
+{
+"slotIndex": 1,
+"prereqType": "bye",
+"prereqId": null,
+"prereqPlacement": null,
+"seed": null,
+"entrant": null,
+"standing": null
+}
+]
+},
+{
+"id": 111221275,
+"phaseGroup": {
+"id": 1
+},
+"identifier": "N",
+"round": -1,
+"fullRoundText": "Losers Round 1",
+"state": 1,
+"winnerId": null,
+"displayScore": null,
+"startedAt": null,
+"completedAt": null,
+"updatedAt": 1797272875,
+"wPlacement": null,
+"lPlacement": 7,
+"totalGames": 5,
+"bestOf": 3,
+"station": null,
+"slots": [
+{
+"slotIndex": 0,
+"prereqType": "bye",
+"prereqId": null,
+"prereqPlacement": null,
+"seed": null,
+"entrant": null,
+"standing": null
+},
+{
+"slotIndex": 1,
+"prereqType": "bye",
+"prereqId": null,
+"prereqPlacement": null,
+"seed": null,
+"entrant": null,
+"standing": null
+}
+]
+},
+{
+"id": 111221276,
+"phaseGroup": {
+"id": 1
+},
+"identifier": "O",
+"round": -1,
+"fullRoundText": "Losers Round 1",
+"state": 1,
+"winnerId": null,
+"displayScore": null,
+"startedAt": null,
+"completedAt": null,
+"updatedAt": 1797272875,
+"wPlacement": null,
+"lPlacement": 7,
+"totalGames": 5,
+"bestOf": 3,
+"station": null,
+"slots": [
+{
+"slotIndex": 0,
+"prereqType": "bye",
+"prereqId": null,
+"prereqPlacement": null,
+"seed": null,
+"entrant": null,
+"standing": null
+},
+{
+"slotIndex": 1,
+"prereqType": "bye",
+"prereqId": null,
+"prereqPlacement": null,
+"seed": null,
+"entrant": null,
+"standing": null
+}
+]
+},
+{
+"id": 111221271,
+"phaseGroup": {
+"id": 1
+},
+"identifier": "D",
+"round": 3,
+"fullRoundText": "Grand Final",
+"state": 3,
+"winnerId": 25457249,
+"displayScore": "mike / Pippo 3 - M\u00e4chtiger Schrubber / B0b 0",
+"startedAt": 1797277275,
+"completedAt": 1797277888,
+"updatedAt": 1797277888,
+"wPlacement": 1,
+"lPlacement": 2,
+"totalGames": 5,
+"bestOf": 3,
+"station": null,
+"slots": [
+{
+"slotIndex": 0,
+"prereqType": "set",
+"prereqId": "111221270",
+"prereqPlacement": 1,
+"seed": {
+"id": 42891340,
+"seedNum": 1
+},
+"entrant": {
+"id": 25457249,
+"name": "mike / Pippo"
+},
+"standing": {
+"placement": 1,
+"stats": {
+"score": {
+"value": 3
+}
+}
+}
+},
+{
+"slotIndex": 1,
+"prereqType": "set",
+"prereqId": "111221286",
+"prereqPlacement": 1,
+"seed": {
+"id": 42891341,
+"seedNum": 2
+},
+"entrant": {
+"id": 25445622,
+"name": "M\u00e4chtiger Schrubber / B0b"
+},
+"standing": {
+"placement": 2,
+"stats": {
+"score": {
+"value": 0
+}
+}
+}
+}
+]
+},
+{
+"id": 111221270,
+"phaseGroup": {
+"id": 1
+},
+"identifier": "C",
+"round": 2,
+"fullRoundText": "Winners Final",
+"state": 3,
+"winnerId": 25457249,
+"displayScore": "mike / Pippo 3 - M\u00e4chtiger Schrubber / B0b 1",
+"startedAt": 1797273983,
+"completedAt": 1797275128,
+"updatedAt": 1797275128,
+"wPlacement": 2,
+"lPlacement": 3,
+"totalGames": 5,
+"bestOf": 3,
+"station": null,
+"slots": [
+{
+"slotIndex": 0,
+"prereqType": "set",
+"prereqId": "111221268",
+"prereqPlacement": 1,
+"seed": {
+"id": 42891340,
+"seedNum": 1
+},
+"entrant": {
+"id": 25457249,
+"name": "mike / Pippo"
+},
+"standing": {
+"placement": 1,
+"stats": {
+"score": {
+"value": 3
+}
+}
+}
+},
+{
+"slotIndex": 1,
+"prereqType": "set",
+"prereqId": "111221269",
+"prereqPlacement": 1,
+"seed": {
+"id": 42891341,
+"seedNum": 2
+},
+"entrant": {
+"id": 25445622,
+"name": "M\u00e4chtiger Schrubber / B0b"
+},
+"standing": {
+"placement": 2,
+"stats": {
+"score": {
+"value": 1
+}
+}
+}
+}
+]
+},
+{
+"id": 111221286,
+"phaseGroup": {
+"id": 1
+},
+"identifier": "K",
+"round": -6,
+"fullRoundText": "Losers Final",
+"state": 3,
+"winnerId": 25445622,
+"displayScore": "M\u00e4chtiger Schrubber / B0b 3 - Wxsser / moneyboy 0",
+"startedAt": 1797276403,
+"completedAt": 1797277273,
+"updatedAt": 1797277951,
+"wPlacement": 2,
+"lPlacement": 3,
+"totalGames": 5,
+"bestOf": 3,
+"station": null,
+"slots": [
+{
+"slotIndex": 0,
+"prereqType": "set",
+"prereqId": "111221270",
+"prereqPlacement": 2,
+"seed": {
+"id": 42891341,
+"seedNum": 2
+},
+"entrant": {
+"id": 25445622,
+"name": "M\u00e4chtiger Schrubber / B0b"
+},
+"standing": {
+"placement": 1,
+"stats": {
+"score": {
+"value": 3
+}
+}
+}
+},
+{
+"slotIndex": 1,
+"prereqType": "set",
+"prereqId": "111221285",
+"prereqPlacement": 1,
+"seed": {
+"id": 42891345,
+"seedNum": 6
+},
+"entrant": {
+"id": 25552931,
+"name": "Wxsser / moneyboy"
+},
+"standing": {
+"placement": 2,
+"stats": {
+"score": {
+"value": 0
+}
+}
+}
+}
+]
+},
+{
+"id": 111221285,
+"phaseGroup": {
+"id": 1
+},
+"identifier": "J",
+"round": -5,
+"fullRoundText": "Losers Semi-Final",
+"state": 3,
+"winnerId": 25552931,
+"displayScore": "DP / Deixm\u00e4n 1 - Wxsser / moneyboy 3",
+"startedAt": 1797275301,
+"completedAt": 1797276395,
+"updatedAt": 1797276395,
+"wPlacement": 3,
+"lPlacement": 4,
+"totalGames": 5,
+"bestOf": 3,
+"station": null,
+"slots": [
+{
+"slotIndex": 0,
+"prereqType": "set",
+"prereqId": "111221283",
+"prereqPlacement": 1,
+"seed": {
+"id": 42891342,
+"seedNum": 3
+},
+"entrant": {
+"id": 25518975,
+"name": "DP / Deixm\u00e4n"
+},
+"standing": {
+"placement": 2,
+"stats": {
+"score": {
+"value": 1
+}
+}
+}
+},
+{
+"slotIndex": 1,
+"prereqType": "set",
+"prereqId": "111221284",
+"prereqPlacement": 1,
+"seed": {
+"id": 42891345,
+"seedNum": 6
+},
+"entrant": {
+"id": 25552931,
+"name": "Wxsser / moneyboy"
+},
+"standing": {
+"placement": 1,
+"stats": {
+"score": {
+"value": 3
+}
+}
+}
+}
+]
+},
+{
+"id": 111221268,
+"phaseGroup": {
+"id": 1
+},
+"identifier": "A",
+"round": 1,
+"fullRoundText": "Winners Semi-Final",
+"state": 3,
+"winnerId": 25457249,
+"displayScore": "mike / Pippo 3 - Kimucchi / KnechtXerxes 1",
+"startedAt": null,
+"completedAt": 1797273906,
+"updatedAt": 1797273907,
+"wPlacement": 3,
+"lPlacement": 5,
+"totalGames": 5,
+"bestOf": 3,
+"station": null,
+"slots": [
+{
+"slotIndex": 0,
+"prereqType": "seed",
+"prereqId": "42891340",
+"prereqPlacement": null,
+"seed": {
+"id": 42891340,
+"seedNum": 1
+},
+"entrant": {
+"id": 25457249,
+"name": "mike / Pippo"
+},
+"standing": {
+"placement": 1,
+"stats": {
+"score": {
+"value": 3
+}
+}
+}
+},
+{
+"slotIndex": 1,
+"prereqType": "seed",
+"prereqId": "42891343",
+"prereqPlacement": null,
+"seed": {
+"id": 42891343,
+"seedNum": 4
+},
+"entrant": {
+"id": 25526623,
+"name": "Kimucchi / KnechtXerxes"
+},
+"standing": {
+"placement": 2,
+"stats": {
+"score": {
+"value": 1
+}
+}
+}
+}
+]
+},
+{
+"id": 111221269,
+"phaseGroup": {
+"id": 1
+},
+"identifier": "B",
+"round": 1,
+"fullRoundText": "Winners Semi-Final",
+"state": 3,
+"winnerId": 25445622,
+"displayScore": "M\u00e4chtiger Schrubber / B0b 3 - DP / Deixm\u00e4n 1",
+"startedAt": 1797272866,
+"completedAt": 1797273975,
+"updatedAt": 1797273976,
+"wPlacement": 3,
+"lPlacement": 5,
+"totalGames": 5,
+"bestOf": 3,
+"station": null,
+"slots": [
+{
+"slotIndex": 0,
+"prereqType": "seed",
+"prereqId": "42891341",
+"prereqPlacement": null,
+"seed": {
+"id": 42891341,
+"seedNum": 2
+},
+"entrant": {
+"id": 25445622,
+"name": "M\u00e4chtiger Schrubber / B0b"
+},
+"standing": {
+"placement": 1,
+"stats": {
+"score": {
+"value": 3
+}
+}
+}
+},
+{
+"slotIndex": 1,
+"prereqType": "seed",
+"prereqId": "42891342",
+"prereqPlacement": null,
+"seed": {
+"id": 42891342,
+"seedNum": 3
+},
+"entrant": {
+"id": 25518975,
+"name": "DP / Deixm\u00e4n"
+},
+"standing": {
+"placement": 2,
+"stats": {
+"score": {
+"value": 1
+}
+}
+}
+}
+]
+},
+{
+"id": 111221283,
+"phaseGroup": {
+"id": 1
+},
+"identifier": "H",
+"round": -4,
+"fullRoundText": "Losers Quarter-Final",
+"state": 3,
+"winnerId": 25518975,
+"displayScore": "DP / Deixm\u00e4n 3 - Bot2 / crash 0",
+"startedAt": null,
+"completedAt": 1797274941,
+"updatedAt": 1797274942,
+"wPlacement": 4,
+"lPlacement": 5,
+"totalGames": 5,
+"bestOf": 3,
+"station": null,
+"slots": [
+{
+"slotIndex": 0,
+"prereqType": "set",
+"prereqId": "111221269",
+"prereqPlacement": 2,
+"seed": {
+"id": 42891342,
+"seedNum": 3
+},
+"entrant": {
+"id": 25518975,
+"name": "DP / Deixm\u00e4n"
+},
+"standing": {
+"placement": 1,
+"stats": {
+"score": {
+"value": 3
+}
+}
+}
+},
+{
+"slotIndex": 1,
+"prereqType": "set",
+"prereqId": "111221281",
+"prereqPlacement": 1,
+"seed": {
+"id": 42891344,
+"seedNum": 5
+},
+"entrant": {
+"id": 25552939,
+"name": "Bot2 / crash"
+},
+"standing": {
+"placement": 2,
+"stats": {
+"score": {
+"value": 0
+}
+}
+}
+}
+]
+},
+{
+"id": 111221284,
+"phaseGroup": {
+"id": 1
+},
+"identifier": "I",
+"round": -4,
+"fullRoundText": "Losers Quarter-Final",
+"state": 3,
+"winnerId": 25552931,
+"displayScore": "Kimucchi / KnechtXerxes 0 - Wxsser / moneyboy 3",
+"startedAt": null,
+"completedAt": 1797275286,
+"updatedAt": 1797275286,
+"wPlacement": 4,
+"lPlacement": 5,
+"totalGames": 5,
+"bestOf": 3,
+"station": null,
+"slots": [
+{
+"slotIndex": 0,
+"prereqType": "set",
+"prereqId": "111221268",
+"prereqPlacement": 2,
+"seed": {
+"id": 42891343,
+"seedNum": 4
+},
+"entrant": {
+"id": 25526623,
+"name": "Kimucchi / KnechtXerxes"
+},
+"standing": {
+"placement": 2,
+"stats": {
+"score": {
+"value": 0
+}
+}
+}
+},
+{
+"slotIndex": 1,
+"prereqType": "set",
+"prereqId": "111221282",
+"prereqPlacement": 1,
+"seed": {
+"id": 42891345,
+"seedNum": 6
+},
+"entrant": {
+"id": 25552931,
+"name": "Wxsser / moneyboy"
+},
+"standing": {
+"placement": 1,
+"stats": {
+"score": {
+"value": 3
+}
+}
+}
+}
+]
+},
+{
+"id": 111221281,
+"phaseGroup": {
+"id": 1
+},
+"identifier": "F",
+"round": -3,
+"fullRoundText": "Losers Round 1",
+"state": 3,
+"winnerId": 25552939,
+"displayScore": "Egling / TK50192 2 - Bot2 / crash 3",
+"startedAt": null,
+"completedAt": 1797274078,
+"updatedAt": 1797274079,
+"wPlacement": 5,
+"lPlacement": 7,
+"totalGames": 5,
+"bestOf": 3,
+"station": null,
+"slots": [
+{
+"slotIndex": 0,
+"prereqType": "set",
+"prereqId": "111221277",
+"prereqPlacement": 1,
+"seed": {
+"id": 42891347,
+"seedNum": 8
+},
+"entrant": {
+"id": 25525962,
+"name": "Egling / TK50192"
+},
+"standing": {
+"placement": 2,
+"stats": {
+"score": {
+"value": 2
+}
+}
+}
+},
+{
+"slotIndex": 1,
+"prereqType": "set",
+"prereqId": "111221278",
+"prereqPlacement": 1,
+"seed": {
+"id": 42891344,
+"seedNum": 5
+},
+"entrant": {
+"id": 25552939,
+"name": "Bot2 / crash"
+},
+"standing": {
+"placement": 1,
+"stats": {
+"score": {
+"value": 3
+}
+}
+}
+}
+]
+},
+{
+"id": 111221282,
+"phaseGroup": {
+"id": 1
+},
+"identifier": "G",
+"round": -3,
+"fullRoundText": "Losers Round 1",
+"state": 3,
+"winnerId": 25552931,
+"displayScore": "DQ",
+"startedAt": null,
+"completedAt": 1797274100,
+"updatedAt": 1797274100,
+"wPlacement": 5,
+"lPlacement": 7,
+"totalGames": 5,
+"bestOf": 3,
+"station": null,
+"slots": [
+{
+"slotIndex": 0,
+"prereqType": "set",
+"prereqId": "111221279",
+"prereqPlacement": 1,
+"seed": {
+"id": 42891346,
+"seedNum": 7
+},
+"entrant": {
+"id": 25456472,
+"name": "SpeziAddict / MATHIAS"
+},
+"standing": {
+"placement": 2,
+"stats": {
+"score": {
+"value": -1
+}
+}
+}
+},
+{
+"slotIndex": 1,
+"prereqType": "set",
+"prereqId": "111221280",
+"prereqPlacement": 1,
+"seed": {
+"id": 42891345,
+"seedNum": 6
+},
+"entrant": {
+"id": 25552931,
+"name": "Wxsser / moneyboy"
+},
+"standing": {
+"placement": 1,
+"stats": {
+"score": {
+"value": null
+}
+}
+}
+}
+]
+},
+{
+"id": 111221277,
+"phaseGroup": {
+"id": 1
+},
+"identifier": "P",
+"round": -2,
+"fullRoundText": "Losers Round 1",
+"state": 3,
+"winnerId": 25525962,
+"displayScore": "Bye",
+"startedAt": null,
+"completedAt": 1797272840,
+"updatedAt": 1797272875,
+"wPlacement": 7,
+"lPlacement": 9,
+"totalGames": 5,
+"bestOf": 3,
+"station": null,
+"slots": [
+{
+"slotIndex": 0,
+"prereqType": "seed",
+"prereqId": "42891347",
+"prereqPlacement": null,
+"seed": {
+"id": 42891347,
+"seedNum": 8
+},
+"entrant": {
+"id": 25525962,
+"name": "Egling / TK50192"
+},
+"standing": {
+"placement": 1,
+"stats": {
+"score": {
+"value": 0
+}
+}
+}
+},
+{
+"slotIndex": 1,
+"prereqType": "bye",
+"prereqId": "111221273",
+"prereqPlacement": null,
+"seed": null,
+"entrant": null,
+"standing": null
+}
+]
+},
+{
+"id": 111221278,
+"phaseGroup": {
+"id": 1
+},
+"identifier": "Q",
+"round": -2,
+"fullRoundText": "Losers Round 1",
+"state": 3,
+"winnerId": 25552939,
+"displayScore": "Bye",
+"startedAt": null,
+"completedAt": 1797272840,
+"updatedAt": 1797272875,
+"wPlacement": 7,
+"lPlacement": 9,
+"totalGames": 5,
+"bestOf": 3,
+"station": null,
+"slots": [
+{
+"slotIndex": 0,
+"prereqType": "seed",
+"prereqId": "42891344",
+"prereqPlacement": null,
+"seed": {
+"id": 42891344,
+"seedNum": 5
+},
+"entrant": {
+"id": 25552939,
+"name": "Bot2 / crash"
+},
+"standing": {
+"placement": 1,
+"stats": {
+"score": {
+"value": 0
+}
+}
+}
+},
+{
+"slotIndex": 1,
+"prereqType": "bye",
+"prereqId": "111221274",
+"prereqPlacement": null,
+"seed": null,
+"entrant": null,
+"standing": null
+}
+]
+},
+{
+"id": 111221279,
+"phaseGroup": {
+"id": 1
+},
+"identifier": "R",
+"round": -2,
+"fullRoundText": "Losers Round 1",
+"state": 3,
+"winnerId": 25456472,
+"displayScore": "Bye",
+"startedAt": null,
+"completedAt": 1797272840,
+"updatedAt": 1797272875,
+"wPlacement": 7,
+"lPlacement": 9,
+"totalGames": 5,
+"bestOf": 3,
+"station": null,
+"slots": [
+{
+"slotIndex": 0,
+"prereqType": "seed",
+"prereqId": "42891346",
+"prereqPlacement": null,
+"seed": {
+"id": 42891346,
+"seedNum": 7
+},
+"entrant": {
+"id": 25456472,
+"name": "SpeziAddict / MATHIAS"
+},
+"standing": {
+"placement": 1,
+"stats": {
+"score": {
+"value": 0
+}
+}
+}
+},
+{
+"slotIndex": 1,
+"prereqType": "bye",
+"prereqId": "111221275",
+"prereqPlacement": null,
+"seed": null,
+"entrant": null,
+"standing": null
+}
+]
+},
+{
+"id": 111221280,
+"phaseGroup": {
+"id": 1
+},
+"identifier": "S",
+"round": -2,
+"fullRoundText": "Losers Round 1",
+"state": 3,
+"winnerId": 25552931,
+"displayScore": "Bye",
+"startedAt": null,
+"completedAt": 1797272840,
+"updatedAt": 1797272875,
+"wPlacement": 7,
+"lPlacement": 9,
+"totalGames": 5,
+"bestOf": 3,
+"station": null,
+"slots": [
+{
+"slotIndex": 0,
+"prereqType": "seed",
+"prereqId": "42891345",
+"prereqPlacement": null,
+"seed": {
+"id": 42891345,
+"seedNum": 6
+},
+"entrant": {
+"id": 25552931,
+"name": "Wxsser / moneyboy"
+},
+"standing": {
+"placement": 1,
+"stats": {
+"score": {
+"value": 0
+}
+}
+}
+},
+{
+"slotIndex": 1,
+"prereqType": "bye",
+"prereqId": "111221276",
+"prereqPlacement": null,
+"seed": null,
+"entrant": null,
+"standing": null
+}
+]
+}
+]
+}
+}
+}
+}

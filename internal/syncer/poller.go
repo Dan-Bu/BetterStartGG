@@ -23,7 +23,7 @@ const (
 	settingConfig   = "sync.config"
 	settingOverview = "sync.overview"
 
-	overviewEvery = 2 * time.Minute
+	overviewEvery = time.Minute
 	minInterval   = 10 * time.Second
 	// Share of start.gg's 80 req/min the poller may use; the rest stays free
 	// for reports and TO actions.
@@ -309,6 +309,12 @@ var setsPerPage = startgg.PerPage(14, 5)
 // SyncGroup fetches all sets of a phase group and stores/broadcasts changes.
 func (p *Poller) SyncGroup(ctx context.Context, groupID string, prio startgg.Priority) error {
 	nodes, err := p.fetchGroup(startgg.WithPriority(ctx, prio), groupID)
+	if errors.Is(err, errGroupGone) {
+		// start.gg rebuilt the phase (e.g. pools redone after players were
+		// removed): the new groups come with the tournament structure.
+		p.reloadOverviewSoon()
+		return nil
+	}
 	if err != nil {
 		return err
 	}
@@ -339,6 +345,23 @@ func (p *Poller) SyncGroup(ctx context.Context, groupID string, prio startgg.Pri
 	return nil
 }
 
+// errGroupGone: start.gg no longer has the phase group.
+var errGroupGone = errors.New("phase group no longer exists on start.gg")
+
+// reloadOverviewSoon makes the next poll round fetch the tournament
+// structure again (at most every 15 s, in case start.gg lags behind).
+func (p *Poller) reloadOverviewSoon() {
+	p.mu.Lock()
+	stale := time.Since(p.overviewAt) > 15*time.Second
+	if stale {
+		p.overviewAt = time.Time{}
+	}
+	p.mu.Unlock()
+	if stale {
+		p.Wake()
+	}
+}
+
 // SetIDs fetches the current start.gg set IDs of a group by identifier,
 // without storing anything. Used to swap preview IDs for real ones once a
 // group has started.
@@ -362,7 +385,10 @@ func (p *Poller) fetchGroup(ctx context.Context, groupID string) ([]*startgg.Set
 		if err != nil {
 			return nil, startgg.PageInfo{}, err
 		}
-		if resp.PhaseGroup == nil || resp.PhaseGroup.Sets == nil {
+		if resp.PhaseGroup == nil {
+			return nil, startgg.PageInfo{}, errGroupGone
+		}
+		if resp.PhaseGroup.Sets == nil {
 			return nil, startgg.PageInfo{}, nil
 		}
 		conn := resp.PhaseGroup.Sets

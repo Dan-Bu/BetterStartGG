@@ -37,17 +37,20 @@ export class SessionService {
 
   constructor() {
     void this.refresh();
-    // Back from start.gg in this tab (or reopened): look again.
+    // Back from start.gg in this tab, or the phone woke up: look again
+    // (also which entrants I am: the TO may have changed the event).
     if (typeof document !== 'undefined') {
+      let hiddenAt = 0;
       document.addEventListener('visibilitychange', () => {
-        if (document.visibilityState === 'visible' && this.started()) void this.refresh();
+        if (document.visibilityState === 'hidden') hiddenAt = Date.now();
+        else if (this.started() || Date.now() - hiddenAt > 10_000) void this.refresh();
       });
     }
   }
 
   async refresh() {
     try {
-      const res = await fetch('/api/me');
+      const res = await fetch('/api/me', { cache: 'no-store' });
       if (res.ok) {
         const me = (await res.json()) as Me;
         this.me.set(me);

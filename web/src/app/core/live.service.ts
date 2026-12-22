@@ -46,6 +46,9 @@ export class LiveService {
   private readonly groups = signal<Record<string, Record<string, SetData>>>({});
   private readonly loaded = new Set<string>();
   private source?: EventSource;
+  /** Last time the server was heard from (events and its 25 s ping). */
+  private lastSeen = Date.now();
+  private hiddenAt = 0;
 
   /** Events the TO selected for this venue. */
   readonly events = computed<EventInfo[]>(() => {
@@ -55,6 +58,32 @@ export class LiveService {
   });
 
   constructor() {
+    this.connect();
+    if (typeof document === 'undefined') return;
+    // Phones asleep or in the background often keep a dead connection
+    // without any error: nothing new arrives until a reload. Notice that and
+    // catch up.
+    setInterval(() => {
+      if (this.source && Date.now() - this.lastSeen > 60_000) this.reconnect();
+    }, 15_000);
+    document.addEventListener('visibilitychange', () => {
+      if (document.visibilityState === 'hidden') this.hiddenAt = Date.now();
+      else if (this.hiddenAt && Date.now() - this.hiddenAt > 10_000) this.resync();
+    });
+    window.addEventListener('online', () => this.resync());
+  }
+
+  /** Back from the background or offline: reconnect and refetch what is shown. */
+  private resync() {
+    if (this.source) this.reconnect();
+    else for (const g of this.loaded) void this.fetchGroup(g);
+  }
+
+  private reconnect() {
+    this.source?.close();
+    this.source = undefined;
+    this.connected.set(false); // the next "open" refetches every loaded group
+    this.lastSeen = Date.now();
     this.connect();
   }
 
@@ -82,14 +111,19 @@ export class LiveService {
     const es = new EventSource('/api/stream');
     this.source = es;
     es.addEventListener('open', () => {
+      this.lastSeen = Date.now();
       const wasDisconnected = !this.connected();
       this.connected.set(true);
       // After a reconnect, refetch so nothing missed while away is lost.
       if (wasDisconnected) for (const g of this.loaded) void this.fetchGroup(g);
     });
     es.addEventListener('error', () => this.connected.set(false));
+    es.addEventListener('ping', () => (this.lastSeen = Date.now()));
     for (const type of ['status', 'tournament', 'sets', 'outbox', 'claims', 'notice', 'ladder', 'tunnel', 'schedule']) {
-      es.addEventListener(type, (e) => this.handle(type, JSON.parse((e as MessageEvent).data)));
+      es.addEventListener(type, (e) => {
+        this.lastSeen = Date.now();
+        this.handle(type, JSON.parse((e as MessageEvent).data));
+      });
     }
   }
 
@@ -100,7 +134,14 @@ export class LiveService {
     for (;;) {
       const started = Date.now();
       try {
-        const res = await fetch(seq == null ? '/api/updates' : `/api/updates?since=${seq}`, { cache: 'no-store' });
+        // The server holds a request up to 25 s; one that hangs longer died
+        // while the phone slept.
+        const ctl = new AbortController();
+        const timer = setTimeout(() => ctl.abort(), 40_000);
+        const res = await fetch(seq == null ? '/api/updates' : `/api/updates?since=${seq}`, {
+          cache: 'no-store',
+          signal: ctl.signal,
+        }).finally(() => clearTimeout(timer));
         if (!res.ok) throw new Error(`HTTP ${res.status}`);
         const body = (await res.json()) as { seq: number; reset: boolean; events: { type: string; data: unknown }[] };
         const wasDisconnected = !this.connected();
@@ -164,7 +205,7 @@ export class LiveService {
 
   private async fetchGroup(groupId: string) {
     try {
-      const res = await fetch(`/api/groups/${encodeURIComponent(groupId)}/sets`);
+      const res = await fetch(`/api/groups/${encodeURIComponent(groupId)}/sets`, { cache: 'no-store' });
       if (res.ok) this.merge(await res.json(), true);
     } catch {
       /* offline from the server; SSE reconnect will refetch */

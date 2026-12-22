@@ -263,7 +263,9 @@ func (s *Server) stream(w http.ResponseWriter, r *http.Request) {
 			flusher.Flush()
 		case <-ping.C:
 			s.touch(userID)
-			_, _ = w.Write([]byte(": ping\n\n"))
+			// A real event (not a comment) so the page can tell a quiet
+			// connection from a dead one (phones waking from sleep).
+			_, _ = w.Write([]byte("event: ping\ndata: 0\n\n"))
 			flusher.Flush()
 		}
 	}
@@ -364,6 +366,9 @@ func (s *Server) spa(w http.ResponseWriter, r *http.Request) {
 
 func writeJSON(w http.ResponseWriter, status int, v any) {
 	w.Header().Set("Content-Type", "application/json")
+	if w.Header().Get("Cache-Control") == "" {
+		w.Header().Set("Cache-Control", "no-store") // live data: never reuse an old answer
+	}
 	w.WriteHeader(status)
 	_ = json.NewEncoder(w).Encode(v)
 }

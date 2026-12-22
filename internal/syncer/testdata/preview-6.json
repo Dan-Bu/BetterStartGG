@@ -1,0 +1,984 @@
+{
+"data": {
+"phaseGroup": {
+"id": 1,
+"state": 1,
+"sets": {
+"pageInfo": {
+"total": 23,
+"totalPages": 1
+},
+"nodes": [
+{
+"id": "preview_3556788_-1_0",
+"phaseGroup": {
+"id": 1
+},
+"identifier": "N",
+"round": -1,
+"fullRoundText": "Losers Round 1",
+"state": 1,
+"winnerId": null,
+"displayScore": null,
+"startedAt": null,
+"completedAt": null,
+"updatedAt": 1797901456,
+"wPlacement": null,
+"lPlacement": null,
+"totalGames": 5,
+"bestOf": 3,
+"station": null,
+"slots": [
+{
+"slotIndex": 0,
+"prereqType": "bye",
+"prereqId": null,
+"prereqPlacement": null,
+"seed": null,
+"entrant": null,
+"standing": null
+},
+{
+"slotIndex": 1,
+"prereqType": "bye",
+"prereqId": null,
+"prereqPlacement": null,
+"seed": null,
+"entrant": null,
+"standing": null
+}
+]
+},
+{
+"id": "preview_3556788_-1_1",
+"phaseGroup": {
+"id": 1
+},
+"identifier": "O",
+"round": -1,
+"fullRoundText": "Losers Round 1",
+"state": 1,
+"winnerId": null,
+"displayScore": null,
+"startedAt": null,
+"completedAt": null,
+"updatedAt": 1797901456,
+"wPlacement": null,
+"lPlacement": 5,
+"totalGames": 5,
+"bestOf": 3,
+"station": null,
+"slots": [
+{
+"slotIndex": 0,
+"prereqType": "bye",
+"prereqId": null,
+"prereqPlacement": null,
+"seed": null,
+"entrant": null,
+"standing": null
+},
+{
+"slotIndex": 1,
+"prereqType": "bye",
+"prereqId": null,
+"prereqPlacement": null,
+"seed": null,
+"entrant": null,
+"standing": null
+}
+]
+},
+{
+"id": "preview_3556788_-1_2",
+"phaseGroup": {
+"id": 1
+},
+"identifier": "P",
+"round": -1,
+"fullRoundText": "Losers Round 1",
+"state": 1,
+"winnerId": null,
+"displayScore": null,
+"startedAt": null,
+"completedAt": null,
+"updatedAt": 1797901456,
+"wPlacement": null,
+"lPlacement": null,
+"totalGames": 5,
+"bestOf": 3,
+"station": null,
+"slots": [
+{
+"slotIndex": 0,
+"prereqType": "bye",
+"prereqId": null,
+"prereqPlacement": null,
+"seed": null,
+"entrant": null,
+"standing": null
+},
+{
+"slotIndex": 1,
+"prereqType": "bye",
+"prereqId": null,
+"prereqPlacement": null,
+"seed": null,
+"entrant": null,
+"standing": null
+}
+]
+},
+{
+"id": "preview_3556788_-1_3",
+"phaseGroup": {
+"id": 1
+},
+"identifier": "Q",
+"round": -1,
+"fullRoundText": "Losers Round 1",
+"state": 1,
+"winnerId": null,
+"displayScore": null,
+"startedAt": null,
+"completedAt": null,
+"updatedAt": 1797901456,
+"wPlacement": null,
+"lPlacement": 5,
+"totalGames": 5,
+"bestOf": 3,
+"station": null,
+"slots": [
+{
+"slotIndex": 0,
+"prereqType": "bye",
+"prereqId": null,
+"prereqPlacement": null,
+"seed": null,
+"entrant": null,
+"standing": null
+},
+{
+"slotIndex": 1,
+"prereqType": "bye",
+"prereqId": null,
+"prereqPlacement": null,
+"seed": null,
+"entrant": null,
+"standing": null
+}
+]
+},
+{
+"id": "preview_3556788_-2_0",
+"phaseGroup": {
+"id": 1
+},
+"identifier": "R",
+"round": -2,
+"fullRoundText": "Losers Round 1",
+"state": 1,
+"winnerId": null,
+"displayScore": null,
+"startedAt": null,
+"completedAt": null,
+"updatedAt": 1797901456,
+"wPlacement": null,
+"lPlacement": 5,
+"totalGames": 5,
+"bestOf": 3,
+"station": null,
+"slots": [
+{
+"slotIndex": 0,
+"prereqType": "bye",
+"prereqId": "preview_3556788_1_0",
+"prereqPlacement": null,
+"seed": null,
+"entrant": null,
+"standing": null
+},
+{
+"slotIndex": 1,
+"prereqType": "bye",
+"prereqId": "preview_3556788_-1_0",
+"prereqPlacement": null,
+"seed": null,
+"entrant": null,
+"standing": null
+}
+]
+},
+{
+"id": "preview_3556788_-2_1",
+"phaseGroup": {
+"id": 1
+},
+"identifier": "S",
+"round": -2,
+"fullRoundText": "Losers Round 1",
+"state": 1,
+"winnerId": null,
+"displayScore": null,
+"startedAt": null,
+"completedAt": null,
+"updatedAt": 1797901456,
+"wPlacement": 5,
+"lPlacement": 7,
+"totalGames": 5,
+"bestOf": 3,
+"station": null,
+"slots": [
+{
+"slotIndex": 0,
+"prereqType": "set",
+"prereqId": "preview_3556788_1_1",
+"prereqPlacement": 2,
+"seed": null,
+"entrant": null,
+"standing": null
+},
+{
+"slotIndex": 1,
+"prereqType": "bye",
+"prereqId": "preview_3556788_-1_1",
+"prereqPlacement": null,
+"seed": null,
+"entrant": null,
+"standing": null
+}
+]
+},
+{
+"id": "preview_3556788_-2_2",
+"phaseGroup": {
+"id": 1
+},
+"identifier": "T",
+"round": -2,
+"fullRoundText": "Losers Round 1",
+"state": 1,
+"winnerId": null,
+"displayScore": null,
+"startedAt": null,
+"completedAt": null,
+"updatedAt": 1797901456,
+"wPlacement": null,
+"lPlacement": 5,
+"totalGames": 5,
+"bestOf": 3,
+"station": null,
+"slots": [
+{
+"slotIndex": 0,
+"prereqType": "bye",
+"prereqId": "preview_3556788_1_2",
+"prereqPlacement": null,
+"seed": null,
+"entrant": null,
+"standing": null
+},
+{
+"slotIndex": 1,
+"prereqType": "bye",
+"prereqId": "preview_3556788_-1_2",
+"prereqPlacement": null,
+"seed": null,
+"entrant": null,
+"standing": null
+}
+]
+},
+{
+"id": "preview_3556788_-2_3",
+"phaseGroup": {
+"id": 1
+},
+"identifier": "U",
+"round": -2,
+"fullRoundText": "Losers Round 1",
+"state": 1,
+"winnerId": null,
+"displayScore": null,
+"startedAt": null,
+"completedAt": null,
+"updatedAt": 1797901456,
+"wPlacement": 5,
+"lPlacement": 7,
+"totalGames": 5,
+"bestOf": 3,
+"station": null,
+"slots": [
+{
+"slotIndex": 0,
+"prereqType": "set",
+"prereqId": "preview_3556788_1_3",
+"prereqPlacement": 2,
+"seed": null,
+"entrant": null,
+"standing": null
+},
+{
+"slotIndex": 1,
+"prereqType": "bye",
+"prereqId": "preview_3556788_-1_3",
+"prereqPlacement": null,
+"seed": null,
+"entrant": null,
+"standing": null
+}
+]
+},
+{
+"id": "preview_3556788_1_1",
+"phaseGroup": {
+"id": 1
+},
+"identifier": "A",
+"round": 1,
+"fullRoundText": "Winners Round 1",
+"state": 1,
+"winnerId": null,
+"displayScore": null,
+"startedAt": null,
+"completedAt": null,
+"updatedAt": 1797901456,
+"wPlacement": 5,
+"lPlacement": 5,
+"totalGames": 5,
+"bestOf": 3,
+"station": null,
+"slots": [
+{
+"slotIndex": 0,
+"prereqType": "seed",
+"prereqId": "42961834",
+"prereqPlacement": null,
+"seed": {
+"id": 42961834,
+"seedNum": 4
+},
+"entrant": {
+"id": 25484734,
+"name": "Gryphon"
+},
+"standing": null
+},
+{
+"slotIndex": 1,
+"prereqType": "seed",
+"prereqId": "42961837",
+"prereqPlacement": null,
+"seed": {
+"id": 42961837,
+"seedNum": 5
+},
+"entrant": {
+"id": 25484737,
+"name": "Rat"
+},
+"standing": null
+}
+]
+},
+{
+"id": "preview_3556788_1_3",
+"phaseGroup": {
+"id": 1
+},
+"identifier": "B",
+"round": 1,
+"fullRoundText": "Winners Round 1",
+"state": 1,
+"winnerId": null,
+"displayScore": null,
+"startedAt": null,
+"completedAt": null,
+"updatedAt": 1797901456,
+"wPlacement": 5,
+"lPlacement": 5,
+"totalGames": 5,
+"bestOf": 3,
+"station": null,
+"slots": [
+{
+"slotIndex": 0,
+"prereqType": "seed",
+"prereqId": "42961832",
+"prereqPlacement": null,
+"seed": {
+"id": 42961832,
+"seedNum": 3
+},
+"entrant": {
+"id": 25484733,
+"name": "Wolf"
+},
+"standing": null
+},
+{
+"slotIndex": 1,
+"prereqType": "seed",
+"prereqId": "42961839",
+"prereqPlacement": null,
+"seed": {
+"id": 42961839,
+"seedNum": 6
+},
+"entrant": {
+"id": 25484739,
+"name": "Cheetah"
+},
+"standing": null
+}
+]
+},
+{
+"id": "preview_3556788_-3_0",
+"phaseGroup": {
+"id": 1
+},
+"identifier": "V",
+"round": -3,
+"fullRoundText": "Losers Round 1",
+"state": 1,
+"winnerId": null,
+"displayScore": null,
+"startedAt": null,
+"completedAt": null,
+"updatedAt": 1797901456,
+"wPlacement": 5,
+"lPlacement": 7,
+"totalGames": 5,
+"bestOf": 3,
+"station": null,
+"slots": [
+{
+"slotIndex": 0,
+"prereqType": "bye",
+"prereqId": "preview_3556788_-2_0",
+"prereqPlacement": null,
+"seed": null,
+"entrant": null,
+"standing": null
+},
+{
+"slotIndex": 1,
+"prereqType": "set",
+"prereqId": "preview_3556788_-2_1",
+"prereqPlacement": 1,
+"seed": null,
+"entrant": null,
+"standing": null
+}
+]
+},
+{
+"id": "preview_3556788_-3_1",
+"phaseGroup": {
+"id": 1
+},
+"identifier": "W",
+"round": -3,
+"fullRoundText": "Losers Round 1",
+"state": 1,
+"winnerId": null,
+"displayScore": null,
+"startedAt": null,
+"completedAt": null,
+"updatedAt": 1797901456,
+"wPlacement": 5,
+"lPlacement": 7,
+"totalGames": 5,
+"bestOf": 3,
+"station": null,
+"slots": [
+{
+"slotIndex": 0,
+"prereqType": "bye",
+"prereqId": "preview_3556788_-2_2",
+"prereqPlacement": null,
+"seed": null,
+"entrant": null,
+"standing": null
+},
+{
+"slotIndex": 1,
+"prereqType": "set",
+"prereqId": "preview_3556788_-2_3",
+"prereqPlacement": 1,
+"seed": null,
+"entrant": null,
+"standing": null
+}
+]
+},
+{
+"id": "preview_3556788_-4_0",
+"phaseGroup": {
+"id": 1
+},
+"identifier": "H",
+"round": -4,
+"fullRoundText": "Losers Quarter-Final",
+"state": 1,
+"winnerId": null,
+"displayScore": null,
+"startedAt": null,
+"completedAt": null,
+"updatedAt": 1797901456,
+"wPlacement": 4,
+"lPlacement": 5,
+"totalGames": 5,
+"bestOf": 3,
+"station": null,
+"slots": [
+{
+"slotIndex": 0,
+"prereqType": "set",
+"prereqId": "preview_3556788_2_1",
+"prereqPlacement": 2,
+"seed": null,
+"entrant": null,
+"standing": null
+},
+{
+"slotIndex": 1,
+"prereqType": "set",
+"prereqId": "preview_3556788_-3_0",
+"prereqPlacement": 1,
+"seed": null,
+"entrant": null,
+"standing": null
+}
+]
+},
+{
+"id": "preview_3556788_-4_1",
+"phaseGroup": {
+"id": 1
+},
+"identifier": "I",
+"round": -4,
+"fullRoundText": "Losers Quarter-Final",
+"state": 1,
+"winnerId": null,
+"displayScore": null,
+"startedAt": null,
+"completedAt": null,
+"updatedAt": 1797901456,
+"wPlacement": 4,
+"lPlacement": 5,
+"totalGames": 5,
+"bestOf": 3,
+"station": null,
+"slots": [
+{
+"slotIndex": 0,
+"prereqType": "set",
+"prereqId": "preview_3556788_2_0",
+"prereqPlacement": 2,
+"seed": null,
+"entrant": null,
+"standing": null
+},
+{
+"slotIndex": 1,
+"prereqType": "set",
+"prereqId": "preview_3556788_-3_1",
+"prereqPlacement": 1,
+"seed": null,
+"entrant": null,
+"standing": null
+}
+]
+},
+{
+"id": "preview_3556788_2_0",
+"phaseGroup": {
+"id": 1
+},
+"identifier": "C",
+"round": 2,
+"fullRoundText": "Winners Semi-Final",
+"state": 1,
+"winnerId": null,
+"displayScore": null,
+"startedAt": null,
+"completedAt": null,
+"updatedAt": 1797901456,
+"wPlacement": 3,
+"lPlacement": 5,
+"totalGames": 5,
+"bestOf": 3,
+"station": null,
+"slots": [
+{
+"slotIndex": 0,
+"prereqType": "set",
+"prereqId": "preview_3556788_1_0",
+"prereqPlacement": 1,
+"seed": {
+"id": 42961828,
+"seedNum": 1
+},
+"entrant": {
+"id": 25484728,
+"name": "Fox"
+},
+"standing": null
+},
+{
+"slotIndex": 1,
+"prereqType": "set",
+"prereqId": "preview_3556788_1_1",
+"prereqPlacement": 1,
+"seed": null,
+"entrant": null,
+"standing": null
+}
+]
+},
+{
+"id": "preview_3556788_2_1",
+"phaseGroup": {
+"id": 1
+},
+"identifier": "D",
+"round": 2,
+"fullRoundText": "Winners Semi-Final",
+"state": 1,
+"winnerId": null,
+"displayScore": null,
+"startedAt": null,
+"completedAt": null,
+"updatedAt": 1797901456,
+"wPlacement": 3,
+"lPlacement": 5,
+"totalGames": 5,
+"bestOf": 3,
+"station": null,
+"slots": [
+{
+"slotIndex": 0,
+"prereqType": "set",
+"prereqId": "preview_3556788_1_2",
+"prereqPlacement": 1,
+"seed": {
+"id": 42961831,
+"seedNum": 2
+},
+"entrant": {
+"id": 25484731,
+"name": "Dragon"
+},
+"standing": null
+},
+{
+"slotIndex": 1,
+"prereqType": "set",
+"prereqId": "preview_3556788_1_3",
+"prereqPlacement": 1,
+"seed": null,
+"entrant": null,
+"standing": null
+}
+]
+},
+{
+"id": "preview_3556788_-5_0",
+"phaseGroup": {
+"id": 1
+},
+"identifier": "J",
+"round": -5,
+"fullRoundText": "Losers Semi-Final",
+"state": 1,
+"winnerId": null,
+"displayScore": null,
+"startedAt": null,
+"completedAt": null,
+"updatedAt": 1797901456,
+"wPlacement": 3,
+"lPlacement": 4,
+"totalGames": 5,
+"bestOf": 3,
+"station": null,
+"slots": [
+{
+"slotIndex": 0,
+"prereqType": "set",
+"prereqId": "preview_3556788_-4_0",
+"prereqPlacement": 1,
+"seed": null,
+"entrant": null,
+"standing": null
+},
+{
+"slotIndex": 1,
+"prereqType": "set",
+"prereqId": "preview_3556788_-4_1",
+"prereqPlacement": 1,
+"seed": null,
+"entrant": null,
+"standing": null
+}
+]
+},
+{
+"id": "preview_3556788_-6_0",
+"phaseGroup": {
+"id": 1
+},
+"identifier": "K",
+"round": -6,
+"fullRoundText": "Losers Final",
+"state": 1,
+"winnerId": null,
+"displayScore": null,
+"startedAt": null,
+"completedAt": null,
+"updatedAt": 1797901456,
+"wPlacement": 2,
+"lPlacement": 3,
+"totalGames": 5,
+"bestOf": 3,
+"station": null,
+"slots": [
+{
+"slotIndex": 0,
+"prereqType": "set",
+"prereqId": "preview_3556788_3_0",
+"prereqPlacement": 2,
+"seed": null,
+"entrant": null,
+"standing": null
+},
+{
+"slotIndex": 1,
+"prereqType": "set",
+"prereqId": "preview_3556788_-5_0",
+"prereqPlacement": 1,
+"seed": null,
+"entrant": null,
+"standing": null
+}
+]
+},
+{
+"id": "preview_3556788_3_0",
+"phaseGroup": {
+"id": 1
+},
+"identifier": "E",
+"round": 3,
+"fullRoundText": "Winners Final",
+"state": 1,
+"winnerId": null,
+"displayScore": null,
+"startedAt": null,
+"completedAt": null,
+"updatedAt": 1797901456,
+"wPlacement": 2,
+"lPlacement": 3,
+"totalGames": 5,
+"bestOf": 3,
+"station": null,
+"slots": [
+{
+"slotIndex": 0,
+"prereqType": "set",
+"prereqId": "preview_3556788_2_0",
+"prereqPlacement": 1,
+"seed": null,
+"entrant": null,
+"standing": null
+},
+{
+"slotIndex": 1,
+"prereqType": "set",
+"prereqId": "preview_3556788_2_1",
+"prereqPlacement": 1,
+"seed": null,
+"entrant": null,
+"standing": null
+}
+]
+},
+{
+"id": "preview_3556788_4_0",
+"phaseGroup": {
+"id": 1
+},
+"identifier": "F",
+"round": 4,
+"fullRoundText": "Grand Final",
+"state": 1,
+"winnerId": null,
+"displayScore": null,
+"startedAt": null,
+"completedAt": null,
+"updatedAt": 1797901456,
+"wPlacement": 1,
+"lPlacement": 2,
+"totalGames": 5,
+"bestOf": 3,
+"station": null,
+"slots": [
+{
+"slotIndex": 0,
+"prereqType": "set",
+"prereqId": "preview_3556788_3_0",
+"prereqPlacement": 1,
+"seed": null,
+"entrant": null,
+"standing": null
+},
+{
+"slotIndex": 1,
+"prereqType": "set",
+"prereqId": "preview_3556788_-6_0",
+"prereqPlacement": 1,
+"seed": null,
+"entrant": null,
+"standing": null
+}
+]
+},
+{
+"id": "preview_3556788_4_1",
+"phaseGroup": {
+"id": 1
+},
+"identifier": "G",
+"round": 4,
+"fullRoundText": "Grand Final Reset",
+"state": 1,
+"winnerId": null,
+"displayScore": null,
+"startedAt": null,
+"completedAt": null,
+"updatedAt": 1797901456,
+"wPlacement": 1,
+"lPlacement": 2,
+"totalGames": 5,
+"bestOf": 3,
+"station": null,
+"slots": [
+{
+"slotIndex": 0,
+"prereqType": "set",
+"prereqId": "preview_3556788_4_0",
+"prereqPlacement": 1,
+"seed": null,
+"entrant": null,
+"standing": null
+},
+{
+"slotIndex": 1,
+"prereqType": "set",
+"prereqId": "preview_3556788_4_0",
+"prereqPlacement": 2,
+"seed": null,
+"entrant": null,
+"standing": null
+}
+]
+},
+{
+"id": "preview_3556788_1_0",
+"phaseGroup": {
+"id": 1
+},
+"identifier": "L",
+"round": 1,
+"fullRoundText": "Winners Round 1",
+"state": 3,
+"winnerId": 25484728,
+"displayScore": "Bye",
+"startedAt": null,
+"completedAt": 1797901456,
+"updatedAt": 1797901456,
+"wPlacement": 5,
+"lPlacement": 7,
+"totalGames": 5,
+"bestOf": 3,
+"station": null,
+"slots": [
+{
+"slotIndex": 0,
+"prereqType": "seed",
+"prereqId": "42961828",
+"prereqPlacement": null,
+"seed": {
+"id": 42961828,
+"seedNum": 1
+},
+"entrant": {
+"id": 25484728,
+"name": "Fox"
+},
+"standing": null
+},
+{
+"slotIndex": 1,
+"prereqType": "bye",
+"prereqId": null,
+"prereqPlacement": null,
+"seed": null,
+"entrant": null,
+"standing": null
+}
+]
+},
+{
+"id": "preview_3556788_1_2",
+"phaseGroup": {
+"id": 1
+},
+"identifier": "M",
+"round": 1,
+"fullRoundText": "Winners Round 1",
+"state": 3,
+"winnerId": 25484731,
+"displayScore": "Bye",
+"startedAt": null,
+"completedAt": 1797901456,
+"updatedAt": 1797901456,
+"wPlacement": 5,
+"lPlacement": 7,
+"totalGames": 5,
+"bestOf": 3,
+"station": null,
+"slots": [
+{
+"slotIndex": 0,
+"prereqType": "seed",
+"prereqId": "42961831",
+"prereqPlacement": null,
+"seed": {
+"id": 42961831,
+"seedNum": 2
+},
+"entrant": {
+"id": 25484731,
+"name": "Dragon"
+},
+"standing": null
+},
+{
+"slotIndex": 1,
+"prereqType": "bye",
+"prereqId": null,
+"prereqPlacement": null,
+"seed": null,
+"entrant": null,
+"standing": null
+}
+]
+}
+]
+}
+}
+}
+}
