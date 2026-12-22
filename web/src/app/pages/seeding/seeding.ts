@@ -96,7 +96,7 @@ import { AddPlayer } from './add-player';
         <p class="muted small">Pools are filled by seed number when you save; start.gg decides who goes into which pool.</p>
       }
       @if (data()!.editable && isFirstPhase()) {
-        <app-add-player [eventId]="eventId()" [tournamentSlug]="live.snapshot()?.config?.tournamentSlug ?? ''" [taken]="seedNames()" (added)="reloadSoon()" />
+        <app-add-player [eventId]="eventId()" [team]="(event()?.teamRosterSize?.maxPlayers ?? 1) > 1" [tournamentSlug]="live.snapshot()?.config?.tournamentSlug ?? ''" [taken]="seedNames()" (added)="reloadSoon()" />
       }
     }
   `,
@@ -134,7 +134,7 @@ export class SeedingPage {
   protected readonly overIndex = signal<number | null>(null);
   private dragFrom = -1;
 
-  private readonly event = computed(() => this.live.events().find((e) => e.id === this.eventId()) ?? null);
+  protected readonly event = computed(() => this.live.events().find((e) => e.id === this.eventId()) ?? null);
   protected readonly eventName = computed(() => this.event()?.name ?? 'Event');
   private readonly phase = computed(() => this.event()?.phases?.find((p) => p.id === this.phaseId()) ?? null);
   protected readonly phaseName = computed(() => this.phase()?.name ?? '');

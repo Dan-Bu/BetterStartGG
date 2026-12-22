@@ -63,6 +63,8 @@ export interface EventInfo {
   state: string | null;
   numEntrants: number | null;
   startAt: number | null;
+  /** Doubles and other team events: maxPlayers > 1. */
+  teamRosterSize?: { maxPlayers: number | null } | null;
   videogame: { id: ID; displayName: string | null } | null;
   phases: PhaseInfo[] | null;
 }

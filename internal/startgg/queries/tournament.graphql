@@ -25,6 +25,10 @@ query TournamentOverview($slug: String!) {
       state
       numEntrants
       startAt
+      # Doubles and other team events: more than one player per entrant.
+      teamRosterSize {
+        maxPlayers
+      }
       videogame {
         id
         displayName

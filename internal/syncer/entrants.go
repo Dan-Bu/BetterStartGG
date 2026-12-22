@@ -47,6 +47,22 @@ func (p *Poller) EntrantsOfUser(userID string) []Entrant {
 	return out
 }
 
+// UsersOfEntrant returns the start.gg users playing as an entrant: one in
+// singles, both members of a doubles team. Empty if unknown (anonymous
+// entrants, or the roster is not loaded yet).
+func (p *Poller) UsersOfEntrant(entrantID string) []string {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	for _, es := range p.roster {
+		for _, e := range es {
+			if e.EntrantID == entrantID {
+				return append([]string(nil), e.UserIDs...)
+			}
+		}
+	}
+	return nil
+}
+
 // RefreshRosterSoon reloads entrants in the background unless that happened
 // very recently (a player logged in who is not known yet).
 func (p *Poller) RefreshRosterSoon() {

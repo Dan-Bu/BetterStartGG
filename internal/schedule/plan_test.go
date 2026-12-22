@@ -1,6 +1,7 @@
 package schedule
 
 import (
+	"strings"
 	"testing"
 
 	"github.com/Dan-Bu/BetterStartGG/internal/startgg"
@@ -101,5 +102,31 @@ func TestCallOrder(t *testing.T) {
 	d := set("A", 2)
 	if !(callOrder(a) < callOrder(b) && callOrder(b) < callOrder(c) && callOrder(c) < callOrder(d)) {
 		t.Fatalf("order: %d %d %d %d", callOrder(a), callOrder(b), callOrder(c), callOrder(d))
+	}
+}
+
+func TestNamesSplitDoublesTeams(t *testing.T) {
+	ent := func(id, name string) *startgg.SetFieldsSlotsSetSlot {
+		i := startgg.ID(id)
+		return &startgg.SetFieldsSlotsSetSlot{Entrant: &startgg.SetFieldsSlotsSetSlotEntrant{Id: &i, Name: &name}}
+	}
+	set := &startgg.SetFields{Slots: []*startgg.SetFieldsSlotsSetSlot{ent("1", "mike / Pippo"), ent("2", "Wolf / Fox")}}
+	if got := strings.Join(names(set, nil), ","); got != "mike,pippo,wolf,fox" {
+		t.Fatalf("without roster: %s", got)
+	}
+	usersOf := func(id string) []string {
+		if id == "1" {
+			return []string{"10", "11"}
+		}
+		return nil
+	}
+	if got := strings.Join(names(set, usersOf), ","); got != "user:10,user:11,wolf,fox" {
+		t.Fatalf("with roster: %s", got)
+	}
+	// Someone busy in singles blocks their doubles set.
+	busy := map[string]bool{PlayerKey("Fox"): true}
+	ranked := []Candidate{{Key: "d|A", EventID: "dbl", Players: names(set, nil)}}
+	if got := Plan(ranked, nil, busy, map[string]bool{"dbl": true}, map[string]bool{"dbl": true}); len(got) != 0 {
+		t.Fatalf("doubles set called while Fox plays singles: %v", got)
 	}
 }

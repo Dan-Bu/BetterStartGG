@@ -100,6 +100,7 @@ export function describeSlot(slot: SlotData, byId: Map<string, SetData>, depth =
     // The "winner" of a bye set is whoever enters it from its non-bye slot.
     const feed = (src.slots ?? []).find((s) => s.prereqType === 'set');
     if (feed) return describeSlot(feed, byId, depth + 1);
+    return '—'; // an empty placeholder (players arrive from an earlier phase)
   }
   return `${placement === 2 ? 'Loser' : 'Winner'} of ${src.identifier ?? '?'}`;
 }

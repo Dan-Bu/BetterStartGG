@@ -197,7 +197,10 @@ export class Screen {
   protected readonly current = computed(() => this.brackets().find((b) => b.groupId === this.view()) ?? null);
 
   /** Overview: brackets that have sets. */
-  protected readonly overview = computed(() => this.brackets().filter((b) => this.live.setsOf(b.groupId).length > 0));
+  // Brackets with players in them: a phase still waiting for pools stays off the wall.
+  protected readonly overview = computed(() =>
+    this.brackets().filter((b) => this.live.setsOf(b.groupId).some((s) => s.slots?.some((sl) => sl.entrant))),
+  );
 
   /** Columns and rows for the overview, so tiles come out about TILE_ASPECT wide. */
   protected readonly grid = computed(() => {

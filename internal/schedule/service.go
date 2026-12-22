@@ -357,6 +357,7 @@ func (s *Service) collect(ctx context.Context, snap syncer.TournamentSnapshot, c
 		w.events[id] = true
 	}
 	ge := groupEvents(snap)
+	usersOf := s.poller.UsersOfEntrant
 	busyStations := map[string]bool{}
 	type groupSets struct {
 		id, event string
@@ -379,7 +380,7 @@ func (s *Service) collect(ctx context.Context, snap syncer.TournamentSnapshot, c
 		for _, set := range gs.sets {
 			switch deref(set.State) {
 			case startgg.SetStateCalled, startgg.SetStateInProgress:
-				for _, n := range names(set) {
+				for _, n := range names(set, usersOf) {
 					w.busy[n] = true
 				}
 				if set.Station != nil && set.Station.Id != nil {
@@ -396,11 +397,11 @@ func (s *Service) collect(ctx context.Context, snap syncer.TournamentSnapshot, c
 			w.unstart[gs.event] = true
 		}
 		levels := Levels(gs.sets)
-		start, lastDone := times(gs.sets, now)
+		start, lastDone := times(gs.sets, now, usersOf)
 		var cands []Candidate
 		for _, set := range gs.sets {
-			ps := names(set)
-			if deref(set.State) != startgg.SetStateCreated || len(ps) != 2 || set.Id == nil {
+			ps := names(set, usersOf)
+			if deref(set.State) != startgg.SetStateCreated || entrants(set) != 2 || len(ps) < 2 || set.Id == nil {
 				continue
 			}
 			ready := start
@@ -415,7 +416,7 @@ func (s *Service) collect(ctx context.Context, snap syncer.TournamentSnapshot, c
 				Players: ps,
 				Order:   callOrder(set),
 			})
-			if w.busy[ps[0]] || w.busy[ps[1]] {
+			if anyTaken(ps, w.busy) {
 				w.waiting[gs.event] = true
 			}
 		}
@@ -514,7 +515,7 @@ func started(sets []*startgg.SetFields) bool {
 
 // times returns when the bracket started (its first set) and, per player,
 // when their last set ended.
-func times(sets []*startgg.SetFields, now int64) (int64, map[string]int64) {
+func times(sets []*startgg.SetFields, now int64, usersOf func(string) []string) (int64, map[string]int64) {
 	start := now
 	last := map[string]int64{}
 	for _, set := range sets {
@@ -524,7 +525,7 @@ func times(sets []*startgg.SetFields, now int64) (int64, map[string]int64) {
 		if t := deref(set.CompletedAt); t > 0 {
 			start = min(start, t)
 			if deref(set.State) == startgg.SetStateCompleted {
-				for _, n := range names(set) {
+				for _, n := range names(set, usersOf) {
 					last[n] = max(last[n], t)
 				}
 			}
@@ -533,15 +534,44 @@ func times(sets []*startgg.SetFields, now int64) (int64, map[string]int64) {
 	return start, last
 }
 
-// names of the two players, as cross-event keys.
-func names(set *startgg.SetFields) []string {
+// names of the people in a set, as cross-event keys: two in singles, four
+// in doubles. A person is their start.gg user where the roster knows it,
+// else their tag: a team's name is its tags ("mike / Pippo"). So the same
+// person in singles and doubles is never called twice at once.
+func names(set *startgg.SetFields, usersOf func(entrantID string) []string) []string {
 	var out []string
 	for _, sl := range set.Slots {
-		if sl != nil && sl.Entrant != nil && sl.Entrant.Name != nil && *sl.Entrant.Name != "" {
-			out = append(out, PlayerKey(*sl.Entrant.Name))
+		if sl == nil || sl.Entrant == nil {
+			continue
+		}
+		var users []string
+		if sl.Entrant.Id != nil && usersOf != nil {
+			users = usersOf(string(*sl.Entrant.Id))
+		}
+		if len(users) > 0 {
+			for _, u := range users {
+				out = append(out, "user:"+u)
+			}
+			continue
+		}
+		for _, tag := range strings.Split(deref(sl.Entrant.Name), " / ") {
+			if k := PlayerKey(tag); k != "" {
+				out = append(out, k)
+			}
 		}
 	}
 	return out
+}
+
+// entrants counts the filled slots of a set.
+func entrants(set *startgg.SetFields) int {
+	n := 0
+	for _, sl := range set.Slots {
+		if sl != nil && sl.Entrant != nil {
+			n++
+		}
+	}
+	return n
 }
 
 // callOrder: earlier rounds first, winners side before losers side, then

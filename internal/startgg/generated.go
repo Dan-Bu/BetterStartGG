@@ -1634,7 +1634,8 @@ func (v *ReportBracketSetReportBracketSet) __premarshalJSON() (*__premarshalRepo
 type ReportBracketSetResponse struct {
 	// Report set winner or game stats for a H2H bracket set. If winnerId is
 	// supplied, mark set as complete. gameData parameter will overwrite any existing
-	// reported game data.
+	// reported game data. To report only the set score (games won by each entrant)
+	// without per-game data, pass winnerId with entrant1Score and entrant2Score.
 	ReportBracketSet []*ReportBracketSetReportBracketSet `json:"reportBracketSet"`
 }
 
@@ -2351,8 +2352,10 @@ type TournamentOverviewTournamentEventsEvent struct {
 	// Gets the number of entrants in this event
 	NumEntrants *int `json:"numEntrants"`
 	// When does this event start?
-	StartAt   *int64                                            `json:"startAt"`
-	Videogame *TournamentOverviewTournamentEventsEventVideogame `json:"videogame"`
+	StartAt *int64 `json:"startAt"`
+	// Team roster size requirements
+	TeamRosterSize *TournamentOverviewTournamentEventsEventTeamRosterSize `json:"teamRosterSize"`
+	Videogame      *TournamentOverviewTournamentEventsEventVideogame      `json:"videogame"`
 	// The phases that belong to an event.
 	Phases []*TournamentOverviewTournamentEventsEventPhasesPhase `json:"phases"`
 }
@@ -2374,6 +2377,11 @@ func (v *TournamentOverviewTournamentEventsEvent) GetNumEntrants() *int { return
 
 // GetStartAt returns TournamentOverviewTournamentEventsEvent.StartAt, and is useful for accessing the field via an interface.
 func (v *TournamentOverviewTournamentEventsEvent) GetStartAt() *int64 { return v.StartAt }
+
+// GetTeamRosterSize returns TournamentOverviewTournamentEventsEvent.TeamRosterSize, and is useful for accessing the field via an interface.
+func (v *TournamentOverviewTournamentEventsEvent) GetTeamRosterSize() *TournamentOverviewTournamentEventsEventTeamRosterSize {
+	return v.TeamRosterSize
+}
 
 // GetVideogame returns TournamentOverviewTournamentEventsEvent.Videogame, and is useful for accessing the field via an interface.
 func (v *TournamentOverviewTournamentEventsEvent) GetVideogame() *TournamentOverviewTournamentEventsEventVideogame {
@@ -2484,6 +2492,19 @@ func (v *TournamentOverviewTournamentEventsEventPhasesPhasePhaseGroupsPhaseGroup
 // GetStartAt returns TournamentOverviewTournamentEventsEventPhasesPhasePhaseGroupsPhaseGroupConnectionNodesPhaseGroup.StartAt, and is useful for accessing the field via an interface.
 func (v *TournamentOverviewTournamentEventsEventPhasesPhasePhaseGroupsPhaseGroupConnectionNodesPhaseGroup) GetStartAt() *int64 {
 	return v.StartAt
+}
+
+// TournamentOverviewTournamentEventsEventTeamRosterSize includes the requested fields of the GraphQL type TeamRosterSize.
+// The GraphQL type's documentation follows.
+//
+// Team roster size requirements
+type TournamentOverviewTournamentEventsEventTeamRosterSize struct {
+	MaxPlayers *int `json:"maxPlayers"`
+}
+
+// GetMaxPlayers returns TournamentOverviewTournamentEventsEventTeamRosterSize.MaxPlayers, and is useful for accessing the field via an interface.
+func (v *TournamentOverviewTournamentEventsEventTeamRosterSize) GetMaxPlayers() *int {
+	return v.MaxPlayers
 }
 
 // TournamentOverviewTournamentEventsEventVideogame includes the requested fields of the GraphQL type Videogame.
@@ -4382,6 +4403,9 @@ query TournamentOverview ($slug: String!) {
 			state
 			numEntrants
 			startAt
+			teamRosterSize {
+				maxPlayers
+			}
 			videogame {
 				id
 				displayName

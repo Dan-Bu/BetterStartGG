@@ -61,8 +61,15 @@ func (s *Server) joinable(eventIDs []string) error {
 			return errors.New("that event is not run here")
 		}
 		for _, e := range snap.Overview.Events {
-			if e != nil && e.Id != nil && string(*e.Id) == id && e.State != nil && *e.State != startgg.ActivityStateCreated {
+			if e == nil || e.Id == nil || string(*e.Id) != id {
+				continue
+			}
+			if e.State != nil && *e.State != startgg.ActivityStateCreated {
 				return errors.New(deref(e.Name) + " has already started")
+			}
+			// start.gg's API registers single players only; teams are made on start.gg.
+			if e.TeamRosterSize != nil && deref(e.TeamRosterSize.MaxPlayers) > 1 {
+				return errors.New(deref(e.Name) + " is a team event: register your team on start.gg")
 			}
 		}
 	}

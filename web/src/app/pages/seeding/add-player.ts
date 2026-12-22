@@ -24,6 +24,16 @@ const attendeesUrl = (tournamentSlug: string) => `https://www.start.gg/admin/${t
   selector: 'app-add-player',
   imports: [FormsModule],
   template: `
+    @if (team()) {
+      <h2>Add a team</h2>
+      <p class="muted small">
+        This is a team event. start.gg's API registers single players only, so teams sign up on start.gg (or you add
+        them on its attendee page). They show up here within a minute (use "Reload seeds").
+      </p>
+      @if (tournamentSlug()) {
+        <p><a [href]="attendees()" target="_blank" rel="noopener">Open start.gg's attendee page ↗</a></p>
+      }
+    } @else {
     <h2>Add a player</h2>
     <p class="muted small">
       Players can also register themselves on start.gg (My matches → Register here!); they show up here within a minute.
@@ -86,6 +96,7 @@ const attendeesUrl = (tournamentSlug: string) => `https://www.start.gg/admin/${t
     @if (message()) {
       <p [class.ok]="!failed()" [class.error]="failed()" role="status">{{ message() }}</p>
     }
+    }
   `,
   styles: `
     :host { display: block; margin-top: 2rem; max-width: 40rem; }
@@ -106,6 +117,9 @@ export class AddPlayer {
   private readonly session = inject(SessionService);
   readonly eventId = input.required<string>();
   readonly tournamentSlug = input('');
+  /** Team event (doubles): the API cannot register teams. */
+  readonly team = input(false);
+  protected readonly attendees = computed(() => attendeesUrl(this.tournamentSlug()));
   /** Entrant names already in the event ("Prefix | Tag" or "Tag"). */
   readonly taken = input<string[]>([]);
   private readonly takenSet = computed(() => new Set(this.taken().map((n) => n.toLowerCase())));

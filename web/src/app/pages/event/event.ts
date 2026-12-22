@@ -41,13 +41,16 @@ import { StartBracket } from '../../shared/start-bracket';
           }
         </nav>
       }
+      @if (waitingFor(); as from) {
+        <p class="waiting">Players come from <strong>{{ from }}</strong>. This bracket fills in when that phase is done.</p>
+      }
       @if (group(); as g) {
         <app-group-view
           [groupId]="g.id"
           [bracketType]="g.bracketType ?? phase()?.bracketType ?? null"
           [phaseId]="phase()?.id ?? ''"
           [seedEdit]="seedEdit()"
-          [canReport]="session.isTO() && !seedEdit()"
+          [canReport]="session.isTO() && !seedEdit() && !waitingFor()"
         />
       }
     } @else {
@@ -69,6 +72,8 @@ import { StartBracket } from '../../shared/start-bracket';
     .tabs button:hover:not(:disabled) { background: var(--surface-2); border-color: var(--border-strong); color: var(--text); }
     .tabs button.active, .tabs button.active:hover:not(:disabled) { border-color: rgb(123 107 255 / .55); background: var(--accent-soft); color: var(--text); }
     .tabs.small button { min-height: 1.75rem; font-size: .8rem; padding: .2rem .75rem; }
+    .waiting { margin: 0 0 1rem; padding: .6rem .8rem; border: 1px solid var(--border); border-radius: var(--radius); background: var(--surface); color: var(--muted); }
+    .waiting strong { color: var(--text); }
     .seeding { margin-left: auto; align-self: center; font-size: .9rem; }
   `,
 })
@@ -86,12 +91,27 @@ export class EventPage {
   protected readonly groups = computed<PhaseGroupInfo[]>(() => this.phase()?.phaseGroups?.nodes ?? []);
   protected readonly groupId = linkedSignal(() => this.groups()[0]?.id ?? '');
   protected readonly group = computed(() => this.groups().find((g) => g.id === this.groupId()) ?? null);
+  /**
+   * A later phase whose players come from an earlier one (pools → bracket)
+   * and nobody has arrived yet: the name of the phase it waits for.
+   */
+  protected readonly waitingFor = computed(() => {
+    const ph = this.phase();
+    const i = ph ? this.phases().indexOf(ph) : -1;
+    if (!ph || i <= 0 || ph.state !== 'CREATED') return null;
+    const sets = this.groups().flatMap((g) => this.live.setsOf(g.id));
+    if (sets.some((s) => s.slots?.some((sl) => sl.entrant))) return null;
+    return this.phases()[i - 1].name ?? 'the previous phase';
+  });
   /** Unstarted groups of the phase, for "Start bracket". */
   protected readonly startable = computed(() =>
-    this.phase()?.state === 'CREATED' ? this.groups().filter((g) => (g.state ?? 1) === 1).map((g) => g.id) : [],
+    this.phase()?.state === 'CREATED' && !this.waitingFor()
+      ? this.groups().filter((g) => (g.state ?? 1) === 1).map((g) => g.id)
+      : [],
   );
   /** TOs can swap seeds in the bracket until the phase starts. */
   protected readonly seedEdit = computed(
-    () => this.session.isTO() && this.phase()?.state === 'CREATED' && (this.group()?.state ?? 1) === 1,
+    () =>
+      this.session.isTO() && this.phase()?.state === 'CREATED' && (this.group()?.state ?? 1) === 1 && !this.waitingFor(),
   );
 }

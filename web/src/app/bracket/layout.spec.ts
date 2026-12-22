@@ -51,6 +51,12 @@ describe('describeSlot', () => {
     // H's second slot is fed by bye sets V ← S ← loser of A.
     expect(describeSlot(slotsOf('H')[1], byId)).toBe('Loser of A');
   });
+
+  it('shows an empty placeholder set (players from an earlier phase) as —', () => {
+    const empty = { id: 'p', identifier: 'P', slots: [{ prereqType: 'bye' }, { prereqType: 'bye' }] } as unknown as SetData;
+    const m = new Map([['p', empty]]);
+    expect(describeSlot({ prereqType: 'set', prereqId: 'p', prereqPlacement: 1 } as never, m)).toBe('—');
+  });
 });
 
 describe('layoutTree', () => {

@@ -36,7 +36,9 @@ import { describeSlot } from './layout';
           (drop)="drop($event, sl)"
         >
           <span class="seed">{{ sl.seed?.seedNum ?? '' }}</span>
-          <span class="name">{{ sl.entrant?.name ?? placeholder(sl) }}</span>
+          <span class="name" [class.long]="(sl.entrant?.name?.length ?? 0) > 17" [attr.title]="sl.entrant?.name ?? null">{{
+            sl.entrant?.name ?? placeholder(sl)
+          }}</span>
           <span class="score">{{ score(sl) }}</span>
         </div>
       }
